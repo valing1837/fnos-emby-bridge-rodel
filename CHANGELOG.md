@@ -3,6 +3,21 @@
 本项目（**Emby Bridge**）的版本历史。每个版本的改动都附带**实机验证依据**
 （客户端日志 / 官方 API 文档）。
 
+## 1.2.8
+
+- **FPK 安装向导新增「配置存放位置」**：`wizard_config_dir` 字段可填写 NAS 上的绝对路径
+  （安装时自动创建），用于保存 `bridge.env`、`admin.pass`、`bridge-config.json`；
+  留空则使用飞牛默认应用配置目录 `TRIM_PKGETC`。选择记录在默认配置目录的
+  `config-dir` 文件，`cmd/main`、`config_callback`、`upgrade_*`、`uninstall_callback`
+  都会读取该路径。非法路径在安装前（`install_init`/`install_callback`）会被拒绝。
+- FPK 安装向导填写的飞牛地址/账号/密码与后台账号密码现在写入 `${ETC_DIR}/bridge.env`，
+  安装完成后即可启动。
+- FPK 环境变量白名单加入 `CLOUD_302` 与 `BRIDGE_DEBUG_LOG`；`cloud302Enabled` 也接受
+  配置目录下的 `cloud-302` 文件，`BRIDGE_DEBUG_LOG` 缺省为配置目录下
+  `bridge-debug.log`（无 `/data` 的 fpk 环境）。
+- 文档：安装方式改为 **FPK 优先**，Docker 作为通用备选并使用通用 Linux 路径
+  （`/opt/fnos-emby-bridge`）。
+
 ## 1.2.7
 
 - 新增 115 客户端直连（302）模式：`handleStream` 用客户端 mpv 的 User-Agent 去飞牛

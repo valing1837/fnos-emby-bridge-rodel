@@ -73,6 +73,7 @@
 | 1.2.5 | 115 的新 Range 请求会取消同一条目的旧上游连接，同一时刻只占一条 115 连接 |
 | 1.2.6 | 详情页 `/Items/{id}` / `PlaybackInfo` 异步预取 `stream` 响应，点播放直接命中缓存 |
 | 1.2.7 | 可选的 **115 客户端直连（302）模式**：用播放器自己的 User-Agent 去飞牛取链，返回 `302 Location: <115直链>`，播放器直接向 115 拉流 |
+| 1.2.8 | FPK 安装向导新增「配置存放位置」(`wizard_config_dir`，留空用飞牛默认 `TRIM_PKGETC`)；安装向导的连接/账号写入 `bridge.env`；FPK 环境变量白名单支持 `CLOUD_302` / `BRIDGE_DEBUG_LOG`；文档改为 FPK 优先 |
 
 完整记录见 [CHANGELOG.md](CHANGELOG.md)。
 
@@ -86,7 +87,7 @@
                         └─ 同一时刻只保留同一条目的一条上游连接
 ```
 
-可选的 **115 客户端直连模式**（1.2.7，由 `/data/cloud-302` 开关控制）：
+可选的 **115 客户端直连模式**（1.2.7+；Docker 用 `/data/cloud-302`、FPK 用 `<config dir>/cloud-302`，或 `CLOUD_302=1`）：
 
 ```text
 小幻影视 ──HTTP──> fnos-emby-bridge :8096 ──302──> 115 CDN
@@ -100,62 +101,93 @@
 
 ## 安装
 
-### Docker（替换二进制，实测部署方式）
+支持两种安装方式：**飞牛应用（FPK）是推荐方式**，适合飞牛用户；Docker 是通用备选。
 
-实测部署是一个直接运行挂载目录内二进制的 Alpine 容器：
+### 飞牛应用（FPK，推荐）
 
-| 配置 | 值 |
-|---|---|
-| 容器名 | `fnos-emby-bridge` |
-| 镜像 | `alpine:3.20` |
-| 启动命令 | `/data/bridge` |
-| 宿主目录 | `/vol1/1000/docker/fnos-emby-bridge` → `/data` |
-| 端口 | `8096` |
-| 重启策略 | `always` |
-| 环境变量 | `FNOS_BASE` `FNOS_USER` `FNOS_PASS` `ADMIN_USER` `ADMIN_PASS` `PORT` `HOST` `CONFIG_PATH` |
+1. 在 [Releases](https://github.com/valing1837/fnos-emby-bridge-rodel/releases) 页面下载
+   最新的 `fnos-emby-bridge-<版本>.fpk`。
+2. 打开飞牛网页版 →「应用中心 → 手动安装」，上传 `.fpk`，按安装向导填写：
+   - **飞牛影视地址** —— 如 `http://192.168.1.10:8005`（用局域网 IP，不能用 127.0.0.1）
+   - **飞牛影视账号 / 密码**
+   - **桥接后台账号 / 密码** —— 只用于桥接自己的后台 `http://<NAS_IP>:8096/admin`，
+     与飞牛影视账号无关
+   - **配置存放目录**（`wizard_config_dir`，1.2.8 新增）—— NAS 上的绝对路径，用于保存
+     `bridge.env`、`admin.pass` 和 `bridge-config.json`；安装时会自动创建。留空则使用
+     飞牛默认应用配置目录（`TRIM_PKGETC`）。
+3. 安装完成后打开 `http://<NAS_IP>:8096/admin` 确认配置。
+4. 要启用 115 客户端直连（302）模式：在配置目录的 `bridge.env` 中设置 `CLOUD_302=1`，或在
+   该目录创建 `cloud-302` 文件，然后重启应用；删除该文件 / 设置 `CLOUD_302=0` 回退代理模式。
 
-升级步骤：
+### Docker（通用备选）
 
-```bash
-cd /vol1/1000/docker/fnos-emby-bridge
-cp -p bridge bridge.bak.$(date +%Y%m%d-%H%M%S)
-
-# 从 GitHub Release 下载 linux-amd64 附件并保存为 bridge.new
-# https://github.com/valing1837/fnos-emby-bridge-rodel/releases/download/v1.2.7/fnos-emby-bridge-1.2.7-linux-amd64
-chmod 755 bridge.new
-mv bridge.new bridge
-
-sudo docker restart fnos-emby-bridge
-```
-
-开启 115 客户端直连模式：
+下面以通用 Linux 路径 `/opt/fnos-emby-bridge` 为例，任何目录都可以，只要挂载到容器内
+`/data` 即可。
 
 ```bash
-touch /vol1/1000/docker/fnos-emby-bridge/cloud-302
+sudo mkdir -p /opt/fnos-emby-bridge
+sudo curl -L -o /opt/fnos-emby-bridge/bridge \
+  https://github.com/valing1837/fnos-emby-bridge-rodel/releases/download/v1.2.8/fnos-emby-bridge-1.2.8-linux-amd64
+sudo chmod 755 /opt/fnos-emby-bridge/bridge
+
+sudo docker run -d --name fnos-emby-bridge --restart unless-stopped \
+  -p 8096:8096 \
+  -e FNOS_BASE=http://<NAS_IP>:8005 \
+  -e FNOS_USER=<fnOS user> \
+  -e FNOS_PASS=<fnOS password> \
+  -e ADMIN_USER=admin \
+  -e ADMIN_PASS=<strong password> \
+  -e PORT=8096 \
+  -e CONFIG_PATH=/data/bridge-config.json \
+  -v /opt/fnos-emby-bridge:/data \
+  alpine:3.20 /data/bridge
 ```
 
-回退到代理模式：
+或者用 Docker Compose：
 
-```bash
-rm /vol1/1000/docker/fnos-emby-bridge/cloud-302
+```yaml
+services:
+  fnos-emby-bridge:
+    image: alpine:3.20
+    container_name: fnos-emby-bridge
+    command: ["/data/bridge"]
+    restart: unless-stopped
+    ports:
+      - "8096:8096"
+    environment:
+      FNOS_BASE: http://<NAS_IP>:8005
+      FNOS_USER: <fnOS user>
+      FNOS_PASS: <fnOS password>
+      ADMIN_USER: admin
+      ADMIN_PASS: <strong password>
+      PORT: "8096"
+      CONFIG_PATH: /data/bridge-config.json
+    volumes:
+      - /opt/fnos-emby-bridge:/data
 ```
 
-开关在下一次请求时生效，无需重启容器。
+Docker 中开启 115 客户端直连：`touch /opt/fnos-emby-bridge/cloud-302`；回退：
+`rm /opt/fnos-emby-bridge/cloud-302`。开关在下一次请求时生效，无需重启容器。
 
 ### 其他部署方式
 
-上游的构建脚本和 fpk 打包结构保持不变。原始 fnOS/fpk 文档及环境变量见
-[docs/UPSTREAM_README.md](docs/UPSTREAM_README.md)。
+原始 fnOS/fpk 文档及环境变量见 [docs/UPSTREAM_README.md](docs/UPSTREAM_README.md)；
+上游的构建脚本和 fpk 打包结构保持不变。
+
+Release 附件：`fnos-emby-bridge-<版本>.fpk`（飞牛应用）、
+`fnos-emby-bridge-<版本>-linux-amd64`（Docker 二进制）、
+`fnos-emby-bridge-<版本>-cloud-fix.patch`（源码差异）、`SHA256SUMS`。
 
 ## 配置
 
-标准桥接环境变量与上游一致；本项目新增两项：
+标准桥接环境变量与上游一致；本项目新增或修改的配置：
 
 | 配置 | 默认值 | 说明 |
 |---|---|---|
-| `/data/cloud-302`（文件） | 不存在 → 代理模式 | 文件存在即启用 115 客户端直连（302）模式；`/data` 是桥接数据目录的挂载点 |
+| `cloud-302`（文件） | 不存在 → 代理模式 | 文件存在即启用 115 客户端直连（302）模式。Docker：`/data/cloud-302`；FPK：`<配置目录>/cloud-302` |
 | `CLOUD_302`（环境变量） | 未设置 | `1`/`true` 开启，`0`/`false` 关闭，优先级高于文件 |
-| `BRIDGE_DEBUG_LOG`（环境变量） | `/data` 存在时默认 `/data/bridge-debug.log` | 诊断日志路径 |
+| `BRIDGE_DEBUG_LOG`（环境变量） | `/data` 存在时默认 `/data/bridge-debug.log`；否则 `<配置目录>/bridge-debug.log`（FPK） | 诊断日志路径 |
+| `wizard_config_dir`（FPK 安装向导） | 留空 → `TRIM_PKGETC` | 配置存放目录（`bridge.env` / `admin.pass` / `bridge-config.json`），记录在 `<TRIM_PKGETC>/config-dir` |
 
 ### 诊断日志格式
 
@@ -168,7 +200,7 @@ rm /vol1/1000/docker/fnos-emby-bridge/cloud-302
 在 NAS 上查看：
 
 ```bash
-tail -n 100 /vol1/1000/docker/fnos-emby-bridge/bridge-debug.log
+tail -n 100 /opt/fnos-emby-bridge/bridge-debug.log   # Docker；FPK：<配置目录>/bridge-debug.log
 ```
 
 典型日志：
@@ -176,7 +208,7 @@ tail -n 100 /vol1/1000/docker/fnos-emby-bridge/bridge-debug.log
 - `cachedStream ... hit=true` —— 命中了 10 分钟的 stream 响应缓存。
 - `stream cancel previous media=...` —— 已取消同一条目的旧 115 上游连接（1.2.5）。
 - `transparent attempt=1 status=206` —— 115 直链返回正常的部分内容响应。
-- `302 media=... host=cdnfhnfile.115cdn.net` —— 已发出客户端直连重定向（1.2.7）。
+- `302 media=... host=cdnfhnfile.115cdn.net` —— 已发出客户端直连重定向（1.2.7+）。
 
 302 模式下桥接看不到 115 的响应；客户端侧的 403 只会出现在播放器日志里。删除
 `cloud-302` 即立即回到代理模式。

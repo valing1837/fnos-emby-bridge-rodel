@@ -1,7 +1,7 @@
 # 115 Cloud Drive playback optimization notes
 
 This document describes the root causes, measurements and implementation details behind the
-changes in versions 1.2.3–1.2.7. It is based on testing with fnOS, 115 Cloud Drive and
+changes in versions 1.2.3–1.2.8. It is based on testing with fnOS, 115 Cloud Drive and
 RodelPlayer 2.2612.22.0 on Windows 11.
 
 ## 1. `115 pmt 3-2` is a concurrent connection quota
@@ -89,6 +89,10 @@ Request a 115 link with a custom UA, then fetch it with different UAs:
 So the link must be generated with the exact User-Agent that will use it.
 
 ### Implementation (1.2.7)
+
+1.2.8 adds the same controls for FPK installs: `CLOUD_302` / `BRIDGE_DEBUG_LOG` are in the
+FPK environment whitelist, and `cloud-302` may also be placed in the configuration directory
+(`CONFIG_PATH` sibling) when `/data` does not exist.
 
 - Enabled by the presence of `/data/cloud-302` (or `CLOUD_302=1`).
 - `handleStream` reads `r.UserAgent()` (observed on RodelPlayer: `RodelPlayer/2.2612.22.0 (Windows ...)`).

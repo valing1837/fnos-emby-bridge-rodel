@@ -4596,8 +4596,16 @@ func cloud302Enabled() bool {
 	case "0", "false", "no", "off":
 		return false
 	}
-	_, err := os.Stat("/data/cloud-302")
-	return err == nil
+	if _, err := os.Stat("/data/cloud-302"); err == nil {
+		return true
+	}
+	// fpk 安装（非 Docker）：也接受配置目录里的 cloud-302 文件（CONFIG_PATH 同级）。
+	if cfg := os.Getenv("CONFIG_PATH"); cfg != "" {
+		if _, err := os.Stat(filepath.Join(filepath.Dir(cfg), "cloud-302")); err == nil {
+			return true
+		}
+	}
+	return false
 }
 
 // prefetchStream 在详情页/PlaybackInfo 阶段异步预热 stream 缓存。

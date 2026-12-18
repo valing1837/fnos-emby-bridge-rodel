@@ -1,4 +1,15 @@
 #!/bin/bash
-# 安装前：仅做前置检查，不改动系统。
+# 安装前：校验安装向导里的配置存放目录（若填写），并做前置检查。
 set -u
+CFG="${wizard_config_dir:-}"
+if [ -n "${CFG}" ]; then
+    case "${CFG}" in
+        /*) ;;
+        *) echo "配置存放目录必须是绝对路径：${CFG}" > "${TRIM_TEMP_LOGFILE:-/dev/stderr}"; exit 1 ;;
+    esac
+    while [ "${CFG}" != "/" ] && [ "${CFG%/}" != "${CFG}" ]; do CFG="${CFG%/}"; done
+    case "${CFG}" in
+        /|..|../*|*/../*|*/..) echo "配置存放目录不合法：${CFG}" > "${TRIM_TEMP_LOGFILE:-/dev/stderr}"; exit 1 ;;
+    esac
+fi
 exit 0

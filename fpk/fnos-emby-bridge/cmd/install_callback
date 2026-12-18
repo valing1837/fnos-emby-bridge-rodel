@@ -1,7 +1,69 @@
 #!/bin/bash
-# 安装后：建立配置目录（TRIM_PKGETC）与运行数据目录（TRIM_PKGVAR）。
-# 不启动服务（由应用中心/用户操作触发 start）。
+# 安装后：建立配置目录（默认 TRIM_PKGETC，也可由安装向导 wizard_config_dir 指定）
+# 与运行数据目录（TRIM_PKGVAR）。不启动服务（由应用中心/用户操作触发 start）。
 set -u
-mkdir -p "${TRIM_PKGETC}" "${TRIM_PKGVAR}" 2>/dev/null
-chmod 700 "${TRIM_PKGETC}" "${TRIM_PKGVAR}" 2>/dev/null
+
+DEFAULT_ETC="${TRIM_PKGETC:-${TRIM_PKGVAR}}"
+ETC_DIR="${DEFAULT_ETC}"
+CHOSEN="${wizard_config_dir:-}"
+
+if [ -n "${CHOSEN}" ]; then
+    case "${CHOSEN}" in
+        /*) ;;
+        *) echo "配置存放目录必须是绝对路径：${CHOSEN}" > "${TRIM_TEMP_LOGFILE:-/dev/stderr}"; exit 1 ;;
+    esac
+    while [ "${CHOSEN}" != "/" ] && [ "${CHOSEN%/}" != "${CHOSEN}" ]; do CHOSEN="${CHOSEN%/}"; done
+    case "${CHOSEN}" in
+        /|..|../*|*/../*|*/..) echo "配置存放目录不合法：${CHOSEN}" > "${TRIM_TEMP_LOGFILE:-/dev/stderr}"; exit 1 ;;
+    esac
+    if [ ! -d "${CHOSEN}" ]; then
+        mkdir -p "${CHOSEN}" 2>/dev/null || { echo "无法创建配置存放目录：${CHOSEN}" > "${TRIM_TEMP_LOGFILE:-/dev/stderr}"; exit 1; }
+        chmod 700 "${CHOSEN}" 2>/dev/null
+    fi
+    ETC_DIR="${CHOSEN}"
+    mkdir -p "${DEFAULT_ETC}" 2>/dev/null
+    printf '%s\n' "${CHOSEN}" > "${DEFAULT_ETC}/config-dir"
+    chmod 600 "${DEFAULT_ETC}/config-dir" 2>/dev/null
+elif [ -r "${DEFAULT_ETC}/config-dir" ]; then
+    _cfg_dir="$(head -n 1 "${DEFAULT_ETC}/config-dir" 2>/dev/null | tr -d '\r')"
+    [ -n "${_cfg_dir}" ] && ETC_DIR="${_cfg_dir}"
+fi
+
+mkdir -p "${ETC_DIR}" "${TRIM_PKGVAR}" 2>/dev/null
+chmod 700 "${ETC_DIR}" "${TRIM_PKGVAR}" 2>/dev/null
+
+# 安装向导填写的飞牛连接信息 / 后台账号写入 ${ETC_DIR}/bridge.env
+ENV_FILE="${ETC_DIR}/bridge.env"
+
+pick() {
+    for n in "$@"; do
+        v="${!n:-}"
+        if [ -n "${v}" ]; then printf '%s' "${v}"; return 0; fi
+    done
+    return 1
+}
+
+declare -A CUR=()
+if [ -r "${ENV_FILE}" ]; then
+    while IFS= read -r line; do
+        case "${line}" in ''|'#'*) continue ;; esac
+        CUR["${line%%=*}"]="${line#*=}"
+    done < "${ENV_FILE}"
+fi
+
+set_kv() { [ -n "${2:-}" ] && CUR["$1"]="$2"; return 0; }
+
+v="$(pick fnos_base FNOS_BASE wizard_fnos_base wizard_FNOS_BASE)" && set_kv FNOS_BASE "${v}"
+v="$(pick fnos_user FNOS_USER wizard_fnos_user wizard_FNOS_USER)" && set_kv FNOS_USER "${v}"
+v="$(pick fnos_pass FNOS_PASS wizard_fnos_pass wizard_FNOS_PASS)" && set_kv FNOS_PASS "${v}"
+v="$(pick admin_user ADMIN_USER wizard_admin_user wizard_ADMIN_USER)" && set_kv ADMIN_USER "${v}"
+v="$(pick admin_pass ADMIN_PASS wizard_admin_pass wizard_ADMIN_PASS)" && set_kv ADMIN_PASS "${v}"
+
+tmp="${ENV_FILE}.tmp"
+: > "${tmp}"
+for k in PORT ADMIN_USER ADMIN_PASS FNOS_BASE FNOS_USER FNOS_PASS HOST AUDIO_TRACK_HINT CLOUD_302 BRIDGE_DEBUG_LOG; do
+    [ -n "${CUR[$k]:-}" ] && printf '%s=%s\n' "${k}" "${CUR[$k]}" >> "${tmp}"
+done
+mv -f "${tmp}" "${ENV_FILE}"
+chmod 600 "${ENV_FILE}" 2>/dev/null
 exit 0

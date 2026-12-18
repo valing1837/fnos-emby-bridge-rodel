@@ -1,5 +1,26 @@
 [
   {
+    "stepTitle": "配置存放位置",
+    "items": [
+      {
+        "type": "tips",
+        "helpText": "配置存放位置用于保存 bridge.env、admin.pass 和 bridge-config.json。请填写 NAS 上的绝对路径（安装时会自动创建）；留空则使用飞牛默认应用配置目录。"
+      },
+      {
+        "type": "text",
+        "field": "wizard_config_dir",
+        "label": "配置存放目录（绝对路径；留空使用飞牛默认应用配置目录）",
+        "initValue": "",
+        "rules": [
+          {
+            "pattern": "^$|^/.*",
+            "message": "需要是绝对路径（以 / 开头），或留空使用默认"
+          }
+        ]
+      }
+    ]
+  },
+  {
     "stepTitle": "连接飞牛影视",
     "items": [
       {

@@ -6,6 +6,11 @@
 set -u
 
 ETC_DIR="${TRIM_PKGETC:-${TRIM_PKGVAR}}"
+# 安装向导 wizard_config_dir 选择的配置存放目录记在默认配置目录的 config-dir 文件里。
+if [ -r "${ETC_DIR}/config-dir" ]; then
+    _cfg_dir="$(head -n 1 "${ETC_DIR}/config-dir" 2>/dev/null | tr -d '\r')"
+    [ -n "${_cfg_dir}" ] && ETC_DIR="${_cfg_dir}"
+fi
 VAR_DIR="${TRIM_PKGVAR:-${ETC_DIR}}"
 ENV_FILE="${ETC_DIR}/bridge.env"
 mkdir -p "${ETC_DIR}" 2>/dev/null
@@ -51,7 +56,7 @@ v="$(pick port PORT wizard_port wizard_PORT)" && set_kv PORT "${v}"
 # 原子写回
 tmp="${ENV_FILE}.tmp"
 : > "${tmp}"
-for k in PORT ADMIN_USER ADMIN_PASS FNOS_BASE FNOS_USER FNOS_PASS HOST AUDIO_TRACK_HINT; do
+for k in PORT ADMIN_USER ADMIN_PASS FNOS_BASE FNOS_USER FNOS_PASS HOST AUDIO_TRACK_HINT CLOUD_302 BRIDGE_DEBUG_LOG; do
     [ -n "${CUR[$k]:-}" ] && printf '%s=%s\n' "${k}" "${CUR[$k]}" >> "${tmp}"
 done
 mv -f "${tmp}" "${ENV_FILE}"

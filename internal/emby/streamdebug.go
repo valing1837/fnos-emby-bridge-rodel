@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/url"
 	"os"
+	"path/filepath"
 	"sync"
 	"time"
 )
@@ -24,6 +25,10 @@ func detectStreamDebugPath() string {
 	}
 	if fi, err := os.Stat("/data"); err == nil && fi.IsDir() {
 		return "/data/bridge-debug.log"
+	}
+	// fpk 安装（非 Docker）没有 /data：默认写到应用配置目录（CONFIG_PATH 的同级）。
+	if cfg := os.Getenv("CONFIG_PATH"); cfg != "" {
+		return filepath.Join(filepath.Dir(cfg), "bridge-debug.log")
 	}
 	return ""
 }

@@ -81,6 +81,7 @@ notes.
 | 1.2.5 | A new Range request for a 115 item cancels the previous upstream connection for the same item, so the bridge holds only one 115 connection at a time. |
 | 1.2.6 | Asynchronous stream prefetch on the detail page (`/Items/{id}`) and `PlaybackInfo`, so playing hits the cache immediately and skips the first-call latency. |
 | 1.2.7 | Optional **115 client-direct (302) mode**: fetches a link with the player's own User-Agent and returns `302 Location: <115 URL>`. The player downloads from 115 directly, so remote playback does not use NAS uplink. |
+| 1.2.8 | FPK installation wizard asks for the **configuration storage directory** (`wizard_config_dir`; empty uses fnOS default `TRIM_PKGETC`). Installer writes the wizard connection values to `bridge.env`; FPK env whitelist supports `CLOUD_302` / `BRIDGE_DEBUG_LOG`; docs put the FPK install method first. |
 
 For the full changelog see [CHANGELOG.md](CHANGELOG.md).
 
@@ -94,7 +95,7 @@ RodelPlayer ──HTTP──> fnos-emby-bridge :8096 ──HTTPS──> 115 CDN
                           └─ one upstream connection per item at a time
 ```
 
-Optional **115 client-direct mode** (1.2.7, enabled by `/data/cloud-302`):
+Optional **115 client-direct mode** (1.2.7+; enabled by `/data/cloud-302` in Docker, `<config dir>/cloud-302` in FPK, or `CLOUD_302=1`):
 
 ```text
 RodelPlayer ──HTTP──> fnos-emby-bridge :8096 ──302──> 115 CDN
@@ -109,64 +110,101 @@ therefore calls fnOS `stream` with the player's `User-Agent` (RodelPlayer sends
 
 ## Installation
 
-### Docker (binary replacement, as tested)
+Two installation methods are supported. The **fnOS App (FPK)** is the recommended method
+for fnOS users; Docker is a generic alternative.
 
-The tested deployment uses a plain Alpine container that runs a binary from a bind mount:
+### fnOS App (FPK, recommended)
 
-| Setting | Value |
-|---|---|
-| Container | `fnos-emby-bridge` |
-| Image | `alpine:3.20` |
-| Command | `/data/bridge` |
-| Host path | `/vol1/1000/docker/fnos-emby-bridge` → `/data` |
-| Port | `8096` |
-| Restart policy | `always` |
-| Environment | `FNOS_BASE` `FNOS_USER` `FNOS_PASS` `ADMIN_USER` `ADMIN_PASS` `PORT` `HOST` `CONFIG_PATH` |
+1. Download the latest `fnos-emby-bridge-<version>.fpk` from the
+   [Releases](https://github.com/valing1837/fnos-emby-bridge-rodel/releases) page.
+2. In the fnOS web UI open **App Center → Manual install**, upload the `.fpk` and follow
+   the installation wizard:
+   - **fnOS address** — e.g. `http://192.168.1.10:8005` (use a LAN IP; `127.0.0.1` is not
+     reachable from the app sandbox)
+   - **fnOS username / password**
+   - **bridge admin username / password** — only for the bridge admin page
+     `http://<NAS_IP>:8096/admin`, unrelated to the fnOS account
+   - **Configuration storage directory** (`wizard_config_dir`, 1.2.8) — an absolute path
+     on the NAS where `bridge.env`, `admin.pass` and `bridge-config.json` are stored. The
+     directory is created during installation. Leave it empty to use the fnOS default
+     application configuration directory (`TRIM_PKGETC`).
+3. After installation open `http://<NAS_IP>:8096/admin` to confirm the configuration.
+4. To enable the 115 client-direct (302) mode, set `CLOUD_302=1` in `bridge.env` (in the
+   chosen configuration directory) or create a `cloud-302` file in that directory, then
+   restart the app. Remove the file or set `CLOUD_302=0` to return to proxy mode.
 
-Upgrade steps:
+### Docker (generic alternative)
 
-```bash
-cd /vol1/1000/docker/fnos-emby-bridge
-cp -p bridge bridge.bak.$(date +%Y%m%d-%H%M%S)
-
-# Download the linux-amd64 asset from the GitHub Release and place it as bridge.new.
-# e.g. https://github.com/valing1837/fnos-emby-bridge-rodel/releases/download/v1.2.7/fnos-emby-bridge-1.2.7-linux-amd64
-chmod 755 bridge.new
-mv bridge.new bridge
-
-sudo docker restart fnos-emby-bridge
-```
-
-To enable 115 client-direct mode:
+The example below uses the conventional Linux path `/opt/fnos-emby-bridge`; any directory
+works as long as it is mounted at `/data` in the container.
 
 ```bash
-touch /vol1/1000/docker/fnos-emby-bridge/cloud-302
+sudo mkdir -p /opt/fnos-emby-bridge
+sudo curl -L -o /opt/fnos-emby-bridge/bridge \
+  https://github.com/valing1837/fnos-emby-bridge-rodel/releases/download/v1.2.8/fnos-emby-bridge-1.2.8-linux-amd64
+sudo chmod 755 /opt/fnos-emby-bridge/bridge
+
+sudo docker run -d --name fnos-emby-bridge --restart unless-stopped \
+  -p 8096:8096 \
+  -e FNOS_BASE=http://<NAS_IP>:8005 \
+  -e FNOS_USER=<fnOS user> \
+  -e FNOS_PASS=<fnOS password> \
+  -e ADMIN_USER=admin \
+  -e ADMIN_PASS=<strong password> \
+  -e PORT=8096 \
+  -e CONFIG_PATH=/data/bridge-config.json \
+  -v /opt/fnos-emby-bridge:/data \
+  alpine:3.20 /data/bridge
 ```
 
-To return to proxy mode:
+Alternatively use Docker Compose:
 
-```bash
-rm /vol1/1000/docker/fnos-emby-bridge/cloud-302
+```yaml
+services:
+  fnos-emby-bridge:
+    image: alpine:3.20
+    container_name: fnos-emby-bridge
+    command: ["/data/bridge"]
+    restart: unless-stopped
+    ports:
+      - "8096:8096"
+    environment:
+      FNOS_BASE: http://<NAS_IP>:8005
+      FNOS_USER: <fnOS user>
+      FNOS_PASS: <fnOS password>
+      ADMIN_USER: admin
+      ADMIN_PASS: <strong password>
+      PORT: "8096"
+      CONFIG_PATH: /data/bridge-config.json
+    volumes:
+      - /opt/fnos-emby-bridge:/data
 ```
 
-The switch takes effect on the next request; no restart is required.
+To enable 115 client-direct mode in Docker: `touch /opt/fnos-emby-bridge/cloud-302`.
+To return to proxy mode: `rm /opt/fnos-emby-bridge/cloud-302`. The switch takes effect on
+the next request without restart.
 
 ### Other deployments
 
-The upstream build scripts and fpk package layout are unchanged. See
-[docs/UPSTREAM_README.md](docs/UPSTREAM_README.md) for the original fnOS/fpk
-documentation and environment variables.
+See [docs/UPSTREAM_README.md](docs/UPSTREAM_README.md) for the original fnOS/fpk
+documentation and environment variables; the upstream build scripts and fpk package layout
+are preserved.
+
+Release assets: `fnos-emby-bridge-<version>.fpk` (fnOS App),
+`fnos-emby-bridge-<version>-linux-amd64` (Docker binary),
+`fnos-emby-bridge-<version>-cloud-fix.patch` (source diff) and `SHA256SUMS`.
 
 ## Configuration
 
-The standard bridge environment variables are unchanged from upstream. Two settings belong to
-this repo's changes:
+The standard bridge environment variables are unchanged from upstream. These settings belong to
+this repository's changes:
 
 | Setting | Default | Description |
 |---|---|---|
-| `/data/cloud-302` (file) | absent → proxy mode | If present, enables 115 client-direct 302 mode (`/data` maps to the bridge data directory). |
+| `cloud-302` (file) | absent → proxy mode | If present, enables 115 client-direct 302 mode. Docker: `/data/cloud-302`; FPK: `<config dir>/cloud-302`. |
 | `CLOUD_302` (env) | unset | `1`/`true` enables 302 mode, `0`/`false` forces it off; takes precedence over the file. |
-| `BRIDGE_DEBUG_LOG` (env) | `/data/bridge-debug.log` when `/data` exists | Path for the diagnostic log. |
+| `BRIDGE_DEBUG_LOG` (env) | `/data/bridge-debug.log` when `/data` exists; otherwise `<config dir>/bridge-debug.log` (FPK) | Path for the diagnostic log. |
+| `wizard_config_dir` (FPK install wizard) | empty → `TRIM_PKGETC` | Configuration storage directory for `bridge.env` / `admin.pass` / `bridge-config.json`. Stored in `<TRIM_PKGETC>/config-dir`. |
 
 ### Debug log format
 
@@ -179,7 +217,7 @@ It never includes signed URL queries, Cookies or tokens.
 On the NAS:
 
 ```bash
-tail -n 100 /vol1/1000/docker/fnos-emby-bridge/bridge-debug.log
+tail -n 100 /opt/fnos-emby-bridge/bridge-debug.log   # Docker; FPK: <config dir>/bridge-debug.log
 ```
 
 Typical evidence:
@@ -187,7 +225,7 @@ Typical evidence:
 - `cachedStream ... hit=true` — the stream response was served from the 10-minute cache.
 - `stream cancel previous media=...` — a previous 115 upstream connection was cancelled (1.2.5).
 - `transparent attempt=1 status=206` — upstream 115 returned a successful partial response.
-- `302 media=... host=cdnfhnfile.115cdn.net` — client-direct redirect was issued (1.2.7).
+- `302 media=... host=cdnfhnfile.115cdn.net` — client-direct redirect was issued (1.2.7+).
 
 With 302 mode the bridge does not see 115 responses; a client-side 403 appears only in the
 player log. Removing `cloud-302` returns to proxy mode immediately.
