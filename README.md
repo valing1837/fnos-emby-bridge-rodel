@@ -83,6 +83,7 @@ notes.
 | 1.2.6 | Asynchronous stream prefetch on the detail page (`/Items/{id}`) and `PlaybackInfo`, so playing hits the cache immediately and skips the first-call latency. |
 | 1.2.7 | Optional **115 client-direct (302) mode**: fetches a link with the player's own User-Agent and returns `302 Location: <115 URL>`. The player downloads from 115 directly, so remote playback does not use NAS uplink. |
 | 1.2.8 | FPK installation wizard asks for the **configuration storage directory** (`wizard_config_dir`; empty uses fnOS default `TRIM_PKGETC`). Installer writes the wizard connection values to `bridge.env`; FPK env whitelist supports `CLOUD_302` / `BRIDGE_DEBUG_LOG`; docs put the FPK install method first. |
+| 1.2.9 | FPK install wizard rewritten as a five-step guide with per-step explanations (config storage, fnOS connection, bridge admin account, 115 client-direct 302 mode, confirmation); adds the `wizard_cloud_302` choice (default: enabled) and a 302 switch in the config wizard. |
 
 For the full changelog see [CHANGELOG.md](CHANGELOG.md).
 
@@ -142,7 +143,7 @@ works as long as it is mounted at `/data` in the container.
 ```bash
 sudo mkdir -p /opt/fnos-emby-bridge
 sudo curl -L -o /opt/fnos-emby-bridge/bridge \
-  https://github.com/valing1837/fnos-emby-bridge-rodel/releases/download/v1.2.8/fnos-emby-bridge-1.2.8-linux-amd64
+  https://github.com/valing1837/fnos-emby-bridge-rodel/releases/download/v1.2.9/fnos-emby-bridge-1.2.9-linux-amd64
 sudo chmod 755 /opt/fnos-emby-bridge/bridge
 
 sudo docker run -d --name fnos-emby-bridge --restart unless-stopped \

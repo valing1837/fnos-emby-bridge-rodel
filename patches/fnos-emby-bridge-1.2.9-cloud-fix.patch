@@ -1,0 +1,2968 @@
+diff --git a/.editorconfig b/.editorconfig
+new file mode 100644
+index 0000000..c0fa8ff
+--- /dev/null
++++ b/.editorconfig
+@@ -0,0 +1,17 @@
++root = true
++
++[*]
++charset = utf-8
++end_of_line = lf
++insert_final_newline = true
++trim_trailing_whitespace = true
++
++[*.go]
++indent_style = tab
++
++[*.{yml,yaml}]
++indent_style = space
++indent_size = 2
++
++[*.md]
++trim_trailing_whitespace = false
+diff --git a/.gitattributes b/.gitattributes
+new file mode 100644
+index 0000000..7495d30
+--- /dev/null
++++ b/.gitattributes
+@@ -0,0 +1,9 @@
++* text=auto eol=lf
++
++*.png binary
++*.jpg binary
++*.jpeg binary
++*.gif binary
++*.ico binary
++*.fpk binary
++*.zip binary
+diff --git a/.github/ISSUE_TEMPLATE/bug_report.yml b/.github/ISSUE_TEMPLATE/bug_report.yml
+new file mode 100644
+index 0000000..f318b2a
+--- /dev/null
++++ b/.github/ISSUE_TEMPLATE/bug_report.yml
+@@ -0,0 +1,79 @@
++name: Bug report
++description: Report a reproducible playback or bridge issue
++title: "[Bug] "
++labels: ["bug"]
++body:
++  - type: markdown
++    attributes:
++      value: |
++        Thanks for reporting an issue. Please fill in the environment details and attach the
++        relevant log lines. Remove tokens, cookies, and signed URLs before posting.
++  - type: textarea
++    id: what-happened
++    attributes:
++      label: What happened?
++      description: What did you expect to happen, and what happened instead?
++    validations:
++      required: true
++  - type: textarea
++    id: steps
++    attributes:
++      label: Steps to reproduce
++      description: Include the names of the actions or buttons and how often the issue occurs.
++      placeholder: "1. Open ...\n2. Select ...\n3. Press ..."
++    validations:
++      required: true
++  - type: input
++    id: bridge-version
++    attributes:
++      label: Bridge version
++      placeholder: "1.2.7"
++    validations:
++      required: true
++  - type: input
++    id: fnos-version
++    attributes:
++      label: fnOS version
++      placeholder: "e.g. 1.2.xxxx"
++  - type: input
++    id: client
++    attributes:
++      label: Client and platform
++      placeholder: "e.g. RodelPlayer 2.2612.22.0 on Windows 11"
++    validations:
++      required: true
++  - type: dropdown
++    id: cloud
++    attributes:
++      label: Media source
++      options:
++        - 115 Cloud Drive
++        - Quark
++        - Other cloud drive
++        - Local NAS file
++    validations:
++      required: true
++  - type: dropdown
++    id: network
++    attributes:
++      label: Network path
++      options:
++        - LAN
++        - Mesh VPN (Tailscale / 飞鼠组网 / WireGuard)
++        - HTTPS reverse proxy
++        - Other
++  - type: textarea
++    id: logs
++    attributes:
++      label: Relevant log lines
++      description: The last lines of bridge-debug.log (on the host normally /vol1/1000/docker/fnos-emby-bridge/bridge-debug.log). Redact signed URLs and secrets.
++      render: text
++  - type: checkboxes
++    id: checks
++    attributes:
++      label: Checklist
++      options:
++        - label: I searched existing issues and this is not a duplicate.
++          required: true
++        - label: I removed tokens, cookies and signed URLs from the report.
++          required: true
+diff --git a/.github/ISSUE_TEMPLATE/config.yml b/.github/ISSUE_TEMPLATE/config.yml
+new file mode 100644
+index 0000000..3ba13e0
+--- /dev/null
++++ b/.github/ISSUE_TEMPLATE/config.yml
+@@ -0,0 +1 @@
++blank_issues_enabled: false
+diff --git a/.github/ISSUE_TEMPLATE/feature_request.yml b/.github/ISSUE_TEMPLATE/feature_request.yml
+new file mode 100644
+index 0000000..3c990e9
+--- /dev/null
++++ b/.github/ISSUE_TEMPLATE/feature_request.yml
+@@ -0,0 +1,27 @@
++name: Feature request
++description: Suggest an improvement or new capability
++title: "[Feature] "
++labels: ["enhancement"]
++body:
++  - type: textarea
++    id: problem
++    attributes:
++      label: Problem or use case
++      description: What problem are you trying to solve?
++    validations:
++      required: true
++  - type: textarea
++    id: solution
++    attributes:
++      label: Proposed solution
++      description: Describe the behavior you would like to see.
++  - type: textarea
++    id: alternatives
++    attributes:
++      label: Alternatives considered
++      description: Any workarounds or other approaches you have tried.
++  - type: input
++    id: environment
++    attributes:
++      label: Environment (optional)
++      placeholder: "bridge version, client, cloud type"
+diff --git a/.github/pull_request_template.md b/.github/pull_request_template.md
+new file mode 100644
+index 0000000..bc49045
+--- /dev/null
++++ b/.github/pull_request_template.md
+@@ -0,0 +1,27 @@
++## Summary
++
++<!-- One or two sentences describing the change. -->
++
++## Motivation
++
++<!-- The problem this PR solves. Link an issue if one exists. -->
++
++## Changes
++
++-
++
++## Verification
++
++- [ ] `go fmt ./...`
++- [ ] `go vet ./...`
++- [ ] `go test ./...`
++- [ ] Reproduced the original issue and verified the fix (describe below)
++
++<!-- Add log excerpts or steps proving the change works. Redact signed URLs and tokens. -->
++
++## Checklist
++
++- [ ] Updated `CHANGELOG.md` for user-visible changes (if applicable)
++- [ ] Updated README (English and Chinese) when settings or behavior changed (if applicable)
++- [ ] Added or updated tests for behavior changes
++- [ ] No credentials, cookies, or signed URLs included
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index 22c8b09..e6add38 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -3,6 +3,68 @@
+ 本项目（**Emby Bridge**）的版本历史。每个版本的改动都附带**实机验证依据**
+ （客户端日志 / 官方 API 文档）。
+ 
++## 1.2.9
++
++- FPK 安装向导改为 5 步引导：配置存放位置、连接飞牛影视、桥接后台账号、115 客户端直连（302）模式、确认安装；每一步都加了说明文字，可留空的选项注明默认行为。
++- 安装向导新增「是否启用 115 客户端直连（302）模式」：默认推荐启用，并解释启用/不启用的区别与 403「115 pmt 3-2」的应对。
++- `wizard/config` 同步支持 302 模式切换（保持不变 / 启用 / 不启用）。
++
++## 1.2.8
++
++- **FPK 安装向导新增「配置存放位置」**：`wizard_config_dir` 字段可填写 NAS 上的绝对路径
++  （安装时自动创建），用于保存 `bridge.env`、`admin.pass`、`bridge-config.json`；
++  留空则使用飞牛默认应用配置目录 `TRIM_PKGETC`。选择记录在默认配置目录的
++  `config-dir` 文件，`cmd/main`、`config_callback`、`upgrade_*`、`uninstall_callback`
++  都会读取该路径。非法路径在安装前（`install_init`/`install_callback`）会被拒绝。
++- FPK 安装向导填写的飞牛地址/账号/密码与后台账号密码现在写入 `${ETC_DIR}/bridge.env`，
++  安装完成后即可启动。
++- FPK 环境变量白名单加入 `CLOUD_302` 与 `BRIDGE_DEBUG_LOG`；`cloud302Enabled` 也接受
++  配置目录下的 `cloud-302` 文件，`BRIDGE_DEBUG_LOG` 缺省为配置目录下
++  `bridge-debug.log`（无 `/data` 的 fpk 环境）。
++- 文档：安装方式改为 **FPK 优先**，Docker 作为通用备选并使用通用 Linux 路径
++  （`/opt/fnos-emby-bridge`）。
++
++## 1.2.7
++
++- 新增 115 客户端直连（302）模式：`handleStream` 用客户端 mpv 的 User-Agent 去飞牛
++  `stream` 取链（实测 115 直链严格绑定 UA，换 UA 必 403），然后返回
++  `302 Location: <115直链>`，由客户端直接向 115 拉流，远程播放不占 NAS 上行。
++- 开关：容器 `/data/cloud-302` 文件存在即启用（宿主机
++  `/vol1/1000/docker/fnos-emby-bridge/cloud-302`），删文件即回退代理，无需重启；
++  也可用环境变量 `CLOUD_302=1/0`。
++- 记住每个用户最近一次播放的 mpv UA，详情页预取时优先用它，保证 302 模式也能
++  命中缓存。
++
++## 1.2.6
++
++- 详情页（`/Items/{id}`）与 `PlaybackInfo` 阶段异步预取飞牛 `/v/api/v1/stream`
++  响应并写入缓存；首次播放不再在 `handleStream` 里等 fnOS 生成 115 直链
++  （实测 2.5–3.5 秒），点播放可直接命中缓存。
++
++## 1.2.5
++
++- 115 对「账号 + 文件」同时只允许约 2 条活跃连接，第 3 条返回
++  `403 {"message":"115 pmt 3-2"}`。小幻影视的 mpv 起播会同时发多个 Range 请求，
++  再加上 fnOS 侧的连接就会超限。现在 115 的新 Range 请求到来时，桥接取消同一
++  条目的旧上游连接，保证同一时刻只占一条 115 连接（旧请求由播放器 seek 丢弃）。
++- 1.2.4 的 403 退避重试保留作为兜底。
++
++## 1.2.4
++
++- 播放：115 等网盘的 seek Range 请求偶尔返回 403，几秒后同一请求会恢复。
++  `serveTransparent` 现在在上游 403/408/429/5xx 时退避重试（1s/2s/4s，
++  最多 4 次尝试），重试发生在写客户端响应头之前。
++- 诊断：播放链路写入 `/data/bridge-debug.log`（Range、上游状态码、重试、
++  直链主机名，不含签名 query/Cookie/token），用于继续排查 115 403。
++
++## 1.2.3
++
++- 播放：缓存飞牛 `/v/api/v1/stream` 响应 10 分钟（对齐 fntv-electron 的
++  `GetStreamCached`），mpv 的多个 Range 请求复用同一条网盘直链，避免 115 等
++  网盘把短时间内的连续取链判成并发下载而返回 403。
++- 播放：夸克分块代理每个客户端 Range 请求最多回 10MiB（对齐 fntv-electron 的
++  `serveMPVRangeSimple`）；上游错误在写 206 响应头之前原样返回。
++
+ ## 1.2.2
+ 
+ - 应用正式更名为 **Emby Bridge**，统一应用中心、桌面入口、后台页面及协议产品名称。应用 ID 和配置保持不变。
+diff --git a/CODE_OF_CONDUCT.md b/CODE_OF_CONDUCT.md
+new file mode 100644
+index 0000000..4a1fac7
+--- /dev/null
++++ b/CODE_OF_CONDUCT.md
+@@ -0,0 +1,44 @@
++# Code of Conduct
++
++This project follows the [Contributor Covenant, version 2.1](https://www.contributor-covenant.org/version/2/1/code_of_conduct/).
++
++## Our pledge
++
++We as members, contributors, and leaders pledge to make participation in our community a
++harassment-free experience for everyone, regardless of age, body size, visible or invisible
++disability, ethnicity, sex characteristics, gender identity and expression, level of
++experience, education, socio-economic status, nationality, personal appearance, race, religion,
++or sexual identity and orientation.
++
++We pledge to act and interact in ways that contribute to an open, welcoming, diverse,
++inclusive, and healthy community.
++
++## Our standards
++
++Examples of behavior that contributes to a positive environment include:
++
++- Demonstrating empathy and kindness toward other people
++- Being respectful of differing opinions, viewpoints, and experiences
++- Giving and gracefully accepting constructive feedback
++- Accepting responsibility and apologizing for mistakes, and learning from them
++- Focusing on what is best for the overall community
++
++Examples of unacceptable behavior include:
++
++- The use of sexualized language or imagery, and sexual attention or advances of any kind
++- Trolling, insulting or derogatory comments, and personal or political attacks
++- Public or private harassment
++- Publishing others' private information, such as a physical or email address, without their
++  explicit permission
++
++## Enforcement
++
++Instances of unacceptable behavior may be reported to the maintainers through the repository's
++GitHub contact channels. All complaints will be reviewed and investigated promptly and fairly.
++
++Maintainers are obligated to respect the privacy and security of the reporter of any incident.
++
++## Attribution
++
++This Code of Conduct is adapted from the Contributor Covenant, version 2.1,
++<https://www.contributor-covenant.org/version/2/1/code_of_conduct/>.
+diff --git a/CONTRIBUTING.md b/CONTRIBUTING.md
+new file mode 100644
+index 0000000..0c77a61
+--- /dev/null
++++ b/CONTRIBUTING.md
+@@ -0,0 +1,44 @@
++# Contributing
++
++Thanks for considering a contribution to `fnos-emby-bridge-rodel`.
++
++## Reporting issues
++
++- Search existing [issues](https://github.com/valing1837/fnos-emby-bridge-rodel/issues) first.
++- Reproduce with the latest release and include:
++  - bridge version (`1.2.7`, or the exact release tag/commit),
++  - fnOS version, RodelPlayer version and platform,
++  - cloud type (115 / Quark / other) and network path (LAN, VPN, reverse proxy),
++  - the relevant last lines of `bridge-debug.log` (remove any signed URLs, tokens or cookies).
++- Use the repository issue templates. Do not post credentials or full signed media URLs.
++
++## Development
++
++Requirements: Go 1.24+, Git.
++
++```bash
++go fmt ./...
++go vet ./...
++go test ./...
++```
++
++- Keep changes compatible with the upstream `fnos-emby-bridge` API and conventions where
++  possible.
++- Add or update a regression test under `internal/emby` for behavior changes.
++- Update `CHANGELOG.md` for user-visible changes and adjust `README.md` / `README.zh-CN.md`
++  when a setting or behavior changes.
++- Avoid adding new dependencies. The project uses only the existing Go module dependencies.
++
++## Pull requests
++
++- One logical change per PR; explain the problem, the approach and the verification done.
++- Include the tests or logs that show the change works.
++- Follow the Go formatting (`gofmt`) and make sure CI (`Build` workflow) is green.
++- Do not bump the version in a pull request unless maintainers ask for it.
++- By submitting, you agree your contribution is licensed under the repository's GPL-3.0
++  license.
++
++## Security
++
++Please report security issues privately according to [SECURITY.md](SECURITY.md), not in a
++public issue.
+diff --git a/README.md b/README.md
+index fc8e54f..792234b 100644
+--- a/README.md
++++ b/README.md
+@@ -1,227 +1,307 @@
+-<div align="center">
+-  <img src="docs/icon.png" width="128" alt="Emby Bridge">
+-  <h1>Emby Bridge</h1>
+-  <p>把飞牛影视的媒体库以 Emby 协议暴露给第三方客户端</p>
+-</div>
++# fnos-emby-bridge-rodel
+ 
+-把**飞牛影视（fnOS）**的媒体库以 **Emby 协议**暴露出来，让 Yamby、小幻影视、Infuse、VidHub、
+-爆米花等客户端直接连。支持浏览、播放，以及在兼容的客户端中下载 NAS 本地视频原文件。
++[![Build](https://github.com/valing1837/fnos-emby-bridge-rodel/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/valing1837/fnos-emby-bridge-rodel/actions/workflows/build.yml)
++[![Latest release](https://img.shields.io/github/v/release/valing1837/fnos-emby-bridge-rodel)](https://github.com/valing1837/fnos-emby-bridge-rodel/releases)
++[![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-blue.svg)](LICENSE)
+ 
+-本仓库 fork 自 [ssabv/fnos-emby-bridge](https://github.com/ssabv/fnos-emby-bridge)（原项目已停止维护），
+-在其基础上修复了一批客户端兼容问题，并额外提供飞牛 `.fpk` 安装包。改动集中在 `internal/emby`，
+-[`fixes.patch`](fixes.patch) 是早期相对上游的差异快照，不包含后续全部改动。
+-构建请使用本仓库源码，逐版本改动见 [`CHANGELOG.md`](CHANGELOG.md)。
++**English** | [简体中文](README.zh-CN.md)
+ 
+-> ⚠️ **不做转码**：桥接只做直连/直封装，能否播放取决于客户端能否解码原文件。
+-> `4K HEVC Main10 + TrueHD Atmos`、`DTS-HD MA` 这类格式手机端普遍解不动——那是设计边界，
+-> 不是 bug。需要任何格式都能播，请用真正的 Jellyfin/Emby，或让客户端走软解。
++An unofficial Emby-protocol bridge for fnOS (飞牛影视), optimized for playing **115 Cloud Drive** media in **RodelPlayer (小幻影视)**.
+ 
+-## 元数据支持
++This project is based on [frilxy/fnos-emby-bridge](https://github.com/frilxy/fnos-emby-bridge) v1.2.2
++(which is a fork of [ssabv/fnos-emby-bridge](https://github.com/ssabv/fnos-emby-bridge)) and is
++licensed under GPL-3.0. It is not affiliated with fnOS or RodelPlayer.
+ 
+-| 字段 | 支持情况 |
+-|---|---|
+-| 类型 / Genres | ✅ 飞牛 `genres` id 经 `/tag/genres` 映射为名称，详情/筛选可用 |
+-| 标签 / Tags | ❌ 飞牛 item 接口没有用户标签字段；`/Tags`、`Tags`、`TagItems` 只能返回空 |
+-| 官方分级 / OfficialRating | ✅ 来自 `content_ratings` |
+-| 年份 / 国家 / 工作室 | 年份按飞牛习惯合并为**年代**（`2000s`，同时兼容单年筛选）；国家支持；工作室飞牛无数据 |
+-| 人物 / Persons | ✅ 演员/导演等；点开演员可看作品列表（含 Other/AV 库的 `Video` 条目，归入「电影」分区） |
+-| 媒体库封面 | ✅ 用库内 3 张不同海报拼接，**库内容变化时**才重新生成 |
++## Contents
+ 
+-## 版本号约定
++- [Overview](#overview)
++- [Background](#background)
++- [Changes since upstream](#changes-since-upstream)
++- [How it works](#how-it-works)
++- [Installation](#installation)
++- [Client connection after installation](#client-connection-after-installation)
++- [Configuration](#configuration)
++- [Diagnostics](#diagnostics)
++- [Build from source](#build-from-source)
++- [Compatibility and limitations](#compatibility-and-limitations)
++- [Troubleshooting](#troubleshooting)
++- [Contributing](#contributing)
++- [License and credits](#license-and-credits)
+ 
+-- 只发**正式版**：`1.x.y`，tag `v1.x.y`，全部为普通 Release，不再使用预发布/构建号后缀。
+-- 每次修改递增 patch：`1.1.13` → `1.1.14`；安装器按数字段比较，不会报「已安装相同版本」。
+-- 只发布原生 fpk；不再构建 Docker 镜像。
++## Overview
+ 
+-## v1.1 新增
++This repository provides a patched build of `fnos-emby-bridge` that makes 115 Cloud Drive
++playback reliable and fast in RodelPlayer while keeping the bridge API compatible with the
++upstream project.
+ 
+-- **搜索**：`SearchTerm` 接飞牛 `/search/list`，不再"搜什么都返回整库"。
+-- **排序/筛选**：多键排序、真实 `DateCreated`（入库时间）、`Genres`/`Years`/`OfficialRatings`/
+-  `Is4K`/`IsHD`/已看/未看/可续播/喜欢筛选；`/Genres`、`/Years`、`/Items/Filters` 返回真实字典。
+-- **首页**：TV 库 `Latest` 返回最新集；`/Shows/NextUp` 支持跨剧"下一集"；`Resume` 改用
+-  `/play/list` 并按用户隔离。
+-- **字幕**：外挂字幕（`subtitle_streams.is_external=1`）可通过 Emby 字幕端点加载。
+-- **图片**：支持官方完整图片路径、多背景图、ETag/Cache-Control。
+-- **用户**：真实用户 Id/Name；`Rating`（喜欢/不喜欢）与 `HideFromResume` 落本地状态。
+-- **鉴权**：媒体端点默认要求有效 token（登录后自动带）；`ALLOW_ANON=1` 可临时放开排障。
+-- **性能**：媒体库/详情/播放信息/流列表/搜索/标签字典加 TTL 缓存与请求合并。
++The optimizations cover three areas:
+ 
+----
++- **Reliable 115 playback** — avoids the `115 pmt 3-2` 403 error caused by 115's concurrent
++  connection limit.
++- **Fast start** — hides the first-call latency of the fnOS `/v/api/v1/stream` API.
++- **Remote playback without NAS uplink** — optional 302 redirect mode lets the player download
++  directly from 115.
+ 
+-## 安装
++The bridge can still be used by any Emby-compatible client; the tested target is RodelPlayer
++on Windows.
+ 
+-### 方式 A：fnOS 应用包（推荐）
++## Background
+ 
+-1. 从 [Releases](https://github.com/frilxy/fnos-emby-bridge/releases) 下载最新的
+-   `fnos-emby-bridge-<版本>.fpk`
+-2. 用浏览器打开 **fnOS 网页版** →「应用中心」→「手动安装」→ 上传 FPK。升级也从这里覆盖安装；
+-   如果手机端提示「无法更新」，请改用网页版，不用先卸载。
+-3. 向导第一步填飞牛影视地址（形如 `http://192.168.1.10:8005`，**必须用局域网 IP**）、账号、密码
+-4. 向导第二步**设定桥接后台账号与密码**（这个只用于打开桥接自己的后台，与飞牛影视账号无关）
+-5. 装完从桌面「Emby Bridge」进后台，确认连接状态
++fnOS exposes 115 Cloud Drive files through its `stream` API as time-limited direct URLs.
++`fnos-emby-bridge` turns the fnOS API into an Emby API for third-party players. The upstream
++bridge proxied the 115 URL through the NAS. At least the following problems were observed with
++RodelPlayer and 115 Cloud Drive:
+ 
+-#### 后台账号密码
++1. **Intermittent `403 115 pmt 3-2` on the next episode**
+ 
+-后台地址 `http://<NAS_IP>:8096/admin`，账号密码就是向导第二步设定的那组。
++   115 limits concurrent connections for the same account + file (about two active connections).
++   RodelPlayer's mpv opens several Range requests for one playback (header, tail seek for
++   Matroska Cues, then the media body). Combined with connections on the fnOS side this exceeds
++   the quota. A later retry succeeds because the old connections have been released.
+ 
+-| 事项 | 做法 |
+-|---|---|
+-| 修改 | 应用中心 → Emby Bridge → **配置** → 「修改桥接后台账号」，保存后自动重启 |
+-| 查看当前生效值 | `<应用配置目录>/admin.pass`，每次启动按实际生效的账号密码刷新 |
+-| 配置源文件 | 同目录下的 `bridge.env`（含飞牛连接信息与后台账号密码，权限 600） |
++2. **2.5–3.5 second wait before the first byte**
+ 
+-`<应用配置目录>` 即飞牛的 `TRIM_PKGETC`，应用包安装的情况下形如
+-`/vol6/@appconf/fnos-emby-bridge/`。
++   The first fnOS `/v/api/v1/stream` call takes 2.5–3.5 seconds to generate a 115 direct link,
++   followed by another 1–2 seconds for mpv's tail seek.
+ 
+-> 本 fork **去掉了旧版本内置的 `admin123` 默认密码**（那等于后台没有鉴权），也不再自动生成
+-> 随机密码（随机值只写在文件里、没人会看到，反而与真正生效的凭据不一致）。现在没设密码、
+-> 或仍沿用 `admin123` 时服务会**拒绝启动**，并在应用中心给出提示，引导你显式设置。
++3. **Remote playback consumes home uplink**
+ 
+----
++   In the upstream proxy design the traffic is `115 → NAS → player`. fnOS's own apps use a
++   302 direct link so the player connects to 115 directly. This repo adds an equivalent optional
++   mode to the bridge.
+ 
+-## 客户端连接
++See [docs/115-optimization.md](docs/115-optimization.md) for measurements and implementation
++notes.
+ 
+-服务器地址 `http://<NAS_IP>:8096`，账号密码用**飞牛影视的账号**。
++## Changes since upstream
+ 
+-| 客户端 | 说明 |
++| Version | Change |
+ |---|---|
+-| Infuse / VidHub | 类型选 **Emby**；能直通 HEVC / DTS / TrueHD |
+-| 全部客户端 | v1.1 起媒体端点要求登录 token（客户端正常登录即可）；图片/流地址也会带 `api_key` |
+-| Yamby / 小幻影视 | 已验证可用；能否播放取决于设备解码能力 |
+-| 爆米花 / Findroid | 可用 |
+-
+-### 下载视频原文件
++| 1.2.3 | `cachedStream` caches fnOS `stream` responses for 10 minutes (mirrors fntv-electron's `GetStreamCached`) so Range requests reuse one direct link. Quark chunked responses are capped at 10 MiB; upstream errors are checked before a 206 header is written. |
++| 1.2.4 | Retry on 403/408/429/5xx with 1s/2s/4s backoff (up to 4 attempts). Adds `/data/bridge-debug.log` diagnostics (no signed URLs, cookies or tokens). |
++| 1.2.5 | A new Range request for a 115 item cancels the previous upstream connection for the same item, so the bridge holds only one 115 connection at a time. |
++| 1.2.6 | Asynchronous stream prefetch on the detail page (`/Items/{id}`) and `PlaybackInfo`, so playing hits the cache immediately and skips the first-call latency. |
++| 1.2.7 | Optional **115 client-direct (302) mode**: fetches a link with the player's own User-Agent and returns `302 Location: <115 URL>`. The player downloads from 115 directly, so remote playback does not use NAS uplink. |
++| 1.2.8 | FPK installation wizard asks for the **configuration storage directory** (`wizard_config_dir`; empty uses fnOS default `TRIM_PKGETC`). Installer writes the wizard connection values to `bridge.env`; FPK env whitelist supports `CLOUD_302` / `BRIDGE_DEBUG_LOG`; docs put the FPK install method first. |
++| 1.2.9 | FPK install wizard rewritten as a five-step guide with per-step explanations (config storage, fnOS connection, bridge admin account, 115 client-direct 302 mode, confirmation); adds the `wizard_cloud_302` choice (default: enabled) and a 302 switch in the config wizard. |
+ 
+-使用 **1.2.1 或更新版本**。Yamby 已实测：用飞牛影视账号登录桥接后，在 NAS 本地电影、单集或普通视频的详情菜单选择「下载」。如果此前在 1.2.0 上下载报 401，升级后请删除失败任务，重新发起下载。
++For the full changelog see [CHANGELOG.md](CHANGELOG.md).
+ 
+-下载直接保存原文件，不转码，保留原文件名（包括中文）。上游支持 HTTP Range 时可断点续传。下载按钮由客户端提供，桥接不负责客户端的离线任务管理。**暂不支持云盘、STRM、整季批量下载或离线同步。**
++## How it works
+ 
+-对应的 Emby 接口是 `GET /Items/{id}/Download`，可带 `/emby` 前缀，必须登录。
++Default **proxy mode** (1.2.5 and later):
+ 
+----
+-
+-## 环境变量
+-
+-| 变量 | 说明 |
+-|---|---|
+-| `FNOS_BASE` | 飞牛影视地址，**必须带 `http://`**，如 `http://192.168.10.229:8005` |
+-| `FNOS_USER` / `FNOS_PASS` | 飞牛影视账号密码 |
+-| `PORT` | 监听端口，默认 `8096` |
+-| `CONFIG_PATH` | 配置文件路径 |
+-| `ADMIN_USER` / `ADMIN_PASS` | 后台账号密码 |
+-| `HOST` | 绝对 URL 兜底主机（正常走请求 Host，一般不用设） |
+-| `AUDIO_TRACK_HINT` | 本 fork 新增，`0` 关闭音轨兼容性提示 |
+-| `ALLOW_ANON` | 排障用：`1` 时允许无 token 访问媒体端点（默认严格鉴权，不建议长期开启） |
++```text
++RodelPlayer ──HTTP──> fnos-emby-bridge :8096 ──HTTPS──> 115 CDN
++                          │
++                          └─ one upstream connection per item at a time
++```
+ 
+-> 飞牛影视实际端口是 **8005**（上游 `main.go` 注释里的示例端口是错的）。
+-> 应用内不要用 `127.0.0.1` 访问飞牛影视（除非与影视服务同网络命名空间）。
++Optional **115 client-direct mode** (1.2.7+; enabled by `/data/cloud-302` in Docker, `<config dir>/cloud-302` in FPK, or `CLOUD_302=1`):
+ 
+----
++```text
++RodelPlayer ──HTTP──> fnos-emby-bridge :8096 ──302──> 115 CDN
++                                                         ▲
++                          player downloads directly ────┘
++```
+ 
+-## 构建与发布
++In 302 mode the bridge only handles metadata and the redirect; the video bytes go from 115 to
++the player. The 115 link is strictly bound to the User-Agent used to request it: the bridge
++therefore calls fnOS `stream` with the player's `User-Agent` (RodelPlayer sends
++`RodelPlayer/2.2612.22.0 (...)`), not a fixed UA.
++
++## Installation
++
++Two installation methods are supported. The **fnOS App (FPK)** is the recommended method
++for fnOS users; Docker is a generic alternative.
++
++### fnOS App (FPK, recommended)
++
++1. Download the latest `fnos-emby-bridge-<version>.fpk` from the
++   [Releases](https://github.com/valing1837/fnos-emby-bridge-rodel/releases) page.
++2. In the fnOS web UI open **App Center → Manual install**, upload the `.fpk` and follow
++   the installation wizard:
++   - **fnOS address** — e.g. `http://192.168.1.10:8005` (use a LAN IP; `127.0.0.1` is not
++     reachable from the app sandbox)
++   - **fnOS username / password**
++   - **bridge admin username / password** — only for the bridge admin page
++     `http://<NAS_IP>:8096/admin`, unrelated to the fnOS account
++   - **Configuration storage directory** (`wizard_config_dir`, 1.2.8) — an absolute path
++     on the NAS where `bridge.env`, `admin.pass` and `bridge-config.json` are stored. The
++     directory is created during installation. Leave it empty to use the fnOS default
++     application configuration directory (`TRIM_PKGETC`).
++3. After installation open `http://<NAS_IP>:8096/admin` to confirm the configuration.
++4. To enable the 115 client-direct (302) mode, set `CLOUD_302=1` in `bridge.env` (in the
++   chosen configuration directory) or create a `cloud-302` file in that directory, then
++   restart the app. Remove the file or set `CLOUD_302=0` to return to proxy mode.
++
++### Docker (generic alternative)
++
++The example below uses the conventional Linux path `/opt/fnos-emby-bridge`; any directory
++works as long as it is mounted at `/data` in the container.
+ 
+ ```bash
+-./build.sh      # vet + test + 编译桥接 + 编译 actorart + 打 fpk，产物都在 dist/
++sudo mkdir -p /opt/fnos-emby-bridge
++sudo curl -L -o /opt/fnos-emby-bridge/bridge \
++  https://github.com/valing1837/fnos-emby-bridge-rodel/releases/download/v1.2.9/fnos-emby-bridge-1.2.9-linux-amd64
++sudo chmod 755 /opt/fnos-emby-bridge/bridge
++
++sudo docker run -d --name fnos-emby-bridge --restart unless-stopped \
++  -p 8096:8096 \
++  -e FNOS_BASE=http://<NAS_IP>:8005 \
++  -e FNOS_USER=<fnOS user> \
++  -e FNOS_PASS=<fnOS password> \
++  -e ADMIN_USER=admin \
++  -e ADMIN_PASS=<strong password> \
++  -e PORT=8096 \
++  -e CONFIG_PATH=/data/bridge-config.json \
++  -v /opt/fnos-emby-bridge:/data \
++  alpine:3.20 /data/bridge
+ ```
+ 
+-一次产出三样东西，全部落在 `dist/`：
++Alternatively use Docker Compose:
++
++```yaml
++services:
++  fnos-emby-bridge:
++    image: alpine:3.20
++    container_name: fnos-emby-bridge
++    command: ["/data/bridge"]
++    restart: unless-stopped
++    ports:
++      - "8096:8096"
++    environment:
++      FNOS_BASE: http://<NAS_IP>:8005
++      FNOS_USER: <fnOS user>
++      FNOS_PASS: <fnOS password>
++      ADMIN_USER: admin
++      ADMIN_PASS: <strong password>
++      PORT: "8096"
++      CONFIG_PATH: /data/bridge-config.json
++    volumes:
++      - /opt/fnos-emby-bridge:/data
++```
+ 
+-| 文件 | 用途 |
+-|---|---|
+-| `fnos-emby-bridge-<版本>.fpk` | 装到 fnOS 的应用包 |
+-| `actorart` | 演员图灌注工具（需 root 运行，见下） |
+-| `fnos-emby-bridge-patched` | 裸二进制，排障用 |
++To enable 115 client-direct mode in Docker: `touch /opt/fnos-emby-bridge/cloud-302`.
++To return to proxy mode: `rm /opt/fnos-emby-bridge/cloud-302`. The switch takes effect on
++the next request without restart.
+ 
+-本地工具链和构建缓存统一收在仓库内的 `.local/`（已 gitignore）：`.local/go` 是 Go 工具链，
+-`.local/gocache`、`.local/gopath` 是编译/模块缓存。`build.sh` 会自动优先使用 `.local/go`，
+-所以整个仓库拷走即可离线构建，不会往工作区根目录或系统分区散落文件。
++### Other deployments
+ 
+-打包**不依赖飞牛官方 fnpack**：`fpk/pack.sh` 优先用它，没装则用标准 `tar` 复刻同样的结构
+-（fpk 本质就是一个 ustar tar.gz），因此 CI 无需额外下载任何打包工具。
++See [docs/UPSTREAM_README.md](docs/UPSTREAM_README.md) for the original fnOS/fpk
++documentation and environment variables; the upstream build scripts and fpk package layout
++are preserved.
+ 
+-GitHub Actions：
++Release assets: `fnos-emby-bridge-<version>.fpk` (fnOS App),
++`fnos-emby-bridge-<version>-linux-amd64` (Docker binary),
++`fnos-emby-bridge-<version>-cloud-fix.patch` (source diff) and `SHA256SUMS`.
+ 
+-| 工作流 | 触发 | 作用 |
+-|---|---|---|
+-| `Build` | push / PR | 跑 `go vet` + `go test`，构建 fpk 并作为 artifact 上传 |
+-| `Release` | push `v*` tag（或手动触发） | 构建 fpk → 发 Release → 附上 fpk |
++## Client connection after installation
+ 
+-**发新版只需三步**：改 `fpk/fnos-emby-bridge/manifest` 里的 `version` → 提交推送 →
+-`git tag v<版本> && git push origin v<版本>`。tag 与 manifest 版本不一致时工作流会直接失败，
+-避免发错版本。构建产物（`dist/`）不入库。
++After the FPK installation completes, add the bridge as an Emby server in 小幻影视 (or another
++Emby-compatible client):
+ 
+----
++- **Server address:** `http://<NAS_IP>:8096`
++- **Username / password:** your **fnOS account** and password (the same account used in the
++  install wizard). This is not the bridge admin account.
++- The **bridge admin account** from the wizard is only for the configuration page
++  `http://<NAS_IP>:8096/admin`.
++- For remote playback, replace `<NAS_IP>` with the address assigned by 飞鼠组网 / Tailscale /
++  WireGuard or your HTTPS reverse proxy.
+ 
+-## 目录
+ 
+-| 路径 | 说明 |
+-|---|---|
+-| `cmd/fnos-emby-bridge/` | 桥接入口（后台服务、配置） |
+-| `internal/emby/` | Emby 协议实现，本 fork 的改动集中在这里 |
+-| `internal/fn/` | 飞牛影视私有接口客户端 |
+-| `internal/admin/` | 后台界面（图标内嵌，无外部静态资源依赖） |
+-| `fpk/` | 飞牛应用包工程：`manifest`、生命周期脚本、wizard、图标源 |
+-| `fpk/fnos-emby-bridge/cmd/` | 生命周期脚本：配置在 `TRIM_PKGETC`，运行数据在 `TRIM_PKGVAR` |
+-| `fpk/图标.png` | **唯一图标源**（已抠白底、带 alpha）；`fpk/make-icons.sh` 由它派生各尺寸 PNG，`fpk/图标.jpg` 是原始素材 |
+-| `docs/` | 由图标源派生的图片，供本说明使用 |
+-| `fixes.patch` | 早期相对上游的文本差异快照，不用于构建当前版本 |
++## Configuration
+ 
+----
++The standard bridge environment variables are unchanged from upstream. These settings belong to
++this repository's changes:
+ 
+-## 演员头像（可选）
++| Setting | Default | Description |
++|---|---|---|
++| `cloud-302` (file) | absent → proxy mode | If present, enables 115 client-direct 302 mode. Docker: `/data/cloud-302`; FPK: `<config dir>/cloud-302`. |
++| `CLOUD_302` (env) | unset | `1`/`true` enables 302 mode, `0`/`false` forces it off; takes precedence over the file. |
++| `BRIDGE_DEBUG_LOG` (env) | `/data/bridge-debug.log` when `/data` exists; otherwise `<config dir>/bridge-debug.log` (FPK) | Path for the diagnostic log. |
++| `wizard_config_dir` (FPK install wizard) | empty → `TRIM_PKGETC` | Configuration storage directory for `bridge.env` / `admin.pass` / `bridge-config.json`. Stored in `<TRIM_PKGETC>/config-dir`. |
+ 
+-飞牛「其他」类型库不刮演员头像（`person.profile` 恒为空），而这类库的演员图通常由刮削工具
+-写在影片目录的 `.actors/<演员名>.jpg`。飞牛人物编辑器本身支持上传头像，仓库带一个批量工具
+-把这些图灌进人物库：
++### Debug log format
+ 
+-```bash
+-# 1) 只列清单（dry-run）
+-sudo ./actorart                       # 自动找配置（@appconf / @appdata、bridge.env / bridge-config.json）
++`bridge-debug.log` records, per request: `handleStream`, `cachedStream ... hit=`,
++`transparent attempt/status`, `302`, `prefetch start/done`, and connection-cancel events.
++It never includes signed URL queries, Cookies or tokens.
+ 
+-# 2) 确认后写入（自动生成备份 json）
+-sudo ./actorart -apply
++## Diagnostics
+ 
+-# 3) 需要时回滚
+-sudo ./actorart -restore actorart-backup-<时间>.json
++On the NAS:
++
++```bash
++tail -n 100 /opt/fnos-emby-bridge/bridge-debug.log   # Docker; FPK: <config dir>/bridge-debug.log
+ ```
+ 
+-- **需要 root**：`.actors` 里的图片通常是刮削工具（另一个应用用户）创建的 `700` 文件；
+-- 只改 `profile_path`，其余字段从 `person/getEditDetail` 原样回写，不会覆盖简介等信息；
+-- 跑完后飞牛影视本体会显示演员头像，桥接直接从 `person.profile` 取到，无需改代码或调权限；
+-- 支持 `-limit N`、`-only <person_guid>` 小范围试跑。
++Typical evidence:
+ 
+-## 排查
++- `cachedStream ... hit=true` — the stream response was served from the 10-minute cache.
++- `stream cancel previous media=...` — a previous 115 upstream connection was cancelled (1.2.5).
++- `transparent attempt=1 status=206` — upstream 115 returned a successful partial response.
++- `302 media=... host=cdnfhnfile.115cdn.net` — client-direct redirect was issued (1.2.7+).
+ 
+-服务端有一组**仅限本机访问**（`127.0.0.1`）的诊断端点，客户端出现异常时先看这里：
++With 302 mode the bridge does not see 115 responses; a client-side 403 appears only in the
++player log. Removing `cloud-302` returns to proxy mode immediately.
+ 
+-| 端点 | 用途 |
+-|---|---|
+-| `GET /debug/requests` | 最近的 API 请求（方法/路径/状态/耗时，api_key 已打码） |
+-| `GET /debug/person?guid=<person_guid>[&item=<条目guid>]` | 人物页：`person/item/list` 在各 job / 各 page_size 下的原始返回与错误码 |
+-| `GET /debug/library` | 库 category、条目 type 分布、genres 可读性 |
+-| `GET /debug/genres` | 类型字典原始响应 |
+-| `GET /debug/search?q=` | 搜索链路（本机 admin 搜索 + 库内标题搜索） |
+-| `GET /debug/genre-filter?parent=&genre=` | `item/list` 服务端 genres 过滤 |
++## Build from source
+ 
+-在 NAS 本机执行即可，例如：
++Requirements: Go 1.24 or newer, Git.
+ 
+ ```bash
+-curl -s 'http://127.0.0.1:8096/debug/requests' | tail -20
+-curl -s 'http://127.0.0.1:8096/debug/person?guid=<人物guid>'
++go vet ./...
++go test ./...
++CGO_ENABLED=0 GOOS=linux GOARCH=amd64 \
++  go build -ldflags="-s -w" -o fnos-emby-bridge ./cmd/fnos-emby-bridge
+ ```
+ 
+-## 已知限制
+-
+-- **不转码**（见文首说明）。
+-- 上游契约基于**飞牛影视 0.9.8 / mediasrv 0.8.42**，飞牛影视升级后接口可能变化。
+-- 仅提供 **x86_64** 包（静态编译）。
+-- 后台配置以**明文**保存飞牛密码（上游设计如此），请勿把 8096 暴露到公网。
+-- 媒体端点默认要求有效 token；如果客户端无法登录，可临时设 `ALLOW_ANON=1` 排障，但不要长期开启。
+-- Other/AV 类库的条目在 Emby 里是 `Video` 类型：人物页会把它们放进「电影」分区，
+-  剧集/单集分区不会重复出现。
+-
+----
+-
+-## 许可
+-
+-遵循上游 **GPL-3.0**，保留 `LICENSE`。
++Tested with Go 1.24.6. The repository also contains the upstream `build.sh` and fpk packaging
++files; GitHub Actions runs `go vet`, `go test` and a full fpk build on every push to `main`
++and publishes a Release when a `v*` tag is pushed.
++
++## Compatibility and limitations
++
++- **Cloud drive:** 115 Cloud Drive (`cloud_storage_type=3`), with fnOS "网盘优先直连播放".
++- **Client:** RodelPlayer 2.2612.22.0 on Windows; other Emby clients may work but are not the
++  primary target of these patches.
++- **Verified:** three consecutive 115 videos on LAN; remote playback via 飞鼠组网 (a mesh VPN)
++  with 302 mode.
++- 115's concurrent connection limit is an account + file rule and cannot be bypassed. In 302
++  mode the bridge cannot serialise the player's connections; if the player opens more than
++  about two connections to the same file, remove `cloud-302` to fall back to proxy mode.
++- No transcoding: playback depends on client-side decoding capability.
++- 115 direct links are bound to User-Agent: do not replace the player User-Agent that produced
++  the link.
++- Changes for Quark/other clouds in 1.2.3 come from the same upstream design and are not the
++  focus of validation here.
++
++## Troubleshooting
++
++- **`403 {"message":"115 pmt 3-2"}`** — 115 concurrent connection quota. If 302 mode is on,
++  remove `cloud-302` to use proxy mode (1.2.5 serialises the bridge's upstream connections).
++- **Playback takes several seconds** — first `/v/api/v1/stream` call is slow. Open the item
++  detail page for ~2–3 seconds before pressing play (prefetch). If the detail page did not
++  load, the first request still waits.
++- **Remote playback is slow** — in proxy mode the video goes through the NAS uplink. Enable
++  `cloud-302` and use 飞鼠组网 / Tailscale / WireGuard (or an HTTPS reverse proxy) to reach
++  `:8096`.
++- **`/debug/requests` returns 404** — the endpoint is loopback-only; when the bridge runs in
++  Docker the request comes from the Docker bridge gateway. Use `bridge-debug.log` instead.
++
++## Contributing
++
++Issues and pull requests are welcome. Please read [CONTRIBUTING.md](CONTRIBUTING.md) and
++follow the issue templates. Do not include tokens or media URLs in reports.
++
++## License and credits
++
++- Licensed under **GNU GPL-3.0**; see [LICENSE](LICENSE).
++- Based on [frilxy/fnos-emby-bridge](https://github.com/frilxy/fnos-emby-bridge)
++  (GPL-3.0) and [ssabv/fnos-emby-bridge](https://github.com/ssabv/fnos-emby-bridge).
++- Protocol behaviour referenced from the community project
++  [QiaoKes/fntv-electron](https://github.com/QiaoKes/fntv-electron).
++- Thanks to the upstream authors and the fnOS / Emby community.
++
++This is a community project and is not affiliated with fnOS, RodelPlayer, or 115.
+diff --git a/README.zh-CN.md b/README.zh-CN.md
+new file mode 100644
+index 0000000..fd096fa
+--- /dev/null
++++ b/README.zh-CN.md
+@@ -0,0 +1,277 @@
++# fnos-emby-bridge-rodel
++
++[![Build](https://github.com/valing1837/fnos-emby-bridge-rodel/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/valing1837/fnos-emby-bridge-rodel/actions/workflows/build.yml)
++[![Latest release](https://img.shields.io/github/v/release/valing1837/fnos-emby-bridge-rodel)](https://github.com/valing1837/fnos-emby-bridge-rodel/releases)
++[![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-blue.svg)](LICENSE)
++
++[English](README.md) | **简体中文**
++
++飞牛影视（fnOS）的 Emby 协议桥接优化版，针对 **115 网盘 + 小幻影视（RodelPlayer）** 的播放链路做了修复与优化。
++
++本项目基于 [frilxy/fnos-emby-bridge](https://github.com/frilxy/fnos-emby-bridge) v1.2.2（其 fork 自
++[ssabv/fnos-emby-bridge](https://github.com/ssabv/fnos-emby-bridge)），沿用 GPL-3.0 许可证。
++与飞牛官方、小幻影视官方无关。
++
++## 目录
++
++- [概述](#概述)
++- [背景](#背景)
++- [相对上游的改动](#相对上游的改动)
++- [工作原理](#工作原理)
++- [安装](#安装)
++- [安装后的客户端连接](#安装后的客户端连接)
++- [配置](#配置)
++- [诊断](#诊断)
++- [从源码构建](#从源码构建)
++- [兼容性与限制](#兼容性与限制)
++- [故障排查](#故障排查)
++- [贡献](#贡献)
++- [许可证与致谢](#许可证与致谢)
++
++## 概述
++
++本仓库提供一个打过补丁的 `fnos-emby-bridge` 构建，目标是在保持上游 Emby 协议兼容性的同时，
++让 115 网盘在 小幻影视 中的播放稳定、快速地起播。
++
++优化覆盖三个方面：
++
++- **115 播放稳定性** —— 规避 115 并发连接配额导致的 `115 pmt 3-2` 403。
++- **起播速度** —— 隐藏飞牛 `/v/api/v1/stream` 首次取链的等待时间。
++- **远程播放不占 NAS 上行** —— 可选的 302 客户端直连模式，由播放器直接向 115 拉流。
++
++桥接仍可供任何 Emby 兼容客户端使用；本文的验证目标是 Windows 版小幻影视。
++
++## 背景
++
++飞牛影视通过 `stream` 接口把 115 网盘文件作为有时效的直链返回；`fnos-emby-bridge` 再把飞牛接口
++转换成 Emby 协议给第三方播放器。上游桥接采用 NAS 代理转发。在 小幻影视 + 115 网盘 的组合下
++观察到以下问题：
++
++1. **下一集经常 `403 115 pmt 3-2`**
++
++   115 对「同一账号 + 同一文件」的并发连接数有限制（约 2 条活跃连接）。小幻影视的 mpv 一次
++   播放会发出多个 Range 请求（文件头、读 MKV Cues 的尾部 seek、正文），叠加飞牛侧的连接就
++   会超限。等连接释放后再试又正常，所以表现为「重试几次能看，下一集又报错」。
++
++2. **首次起播要等 2.5–3.5 秒**
++
++   首次调用飞牛 `/v/api/v1/stream` 生成 115 直链需要 2.5–3.5 秒，之后 mpv 的尾部 seek 还要
++   1–2 秒。
++
++3. **远程播放占用家庭上行**
++
++   上游代理模式下流量是「115 → NAS → 播放器」。飞牛自己的 App/网页走的是 302 直连，播放器
++   直接连 115。本项目给桥接补了可选的对等模式。
++
++更多测量与实现细节见 [docs/115-optimization.md](docs/115-optimization.md)。
++
++## 相对上游的改动
++
++| 版本 | 改动 |
++|---|---|
++| 1.2.3 | `cachedStream` 缓存飞牛 `stream` 响应 10 分钟（对齐 fntv-electron 的 `GetStreamCached`），多个 Range 请求复用一条直链；夸克分块每次最多 10MiB，写 206 之前先检查上游状态 |
++| 1.2.4 | 403/408/429/5xx 退避重试（1s/2s/4s，最多 4 次）；新增 `/data/bridge-debug.log` 诊断日志（不含签名 URL/Cookie/token） |
++| 1.2.5 | 115 的新 Range 请求会取消同一条目的旧上游连接，同一时刻只占一条 115 连接 |
++| 1.2.6 | 详情页 `/Items/{id}` / `PlaybackInfo` 异步预取 `stream` 响应，点播放直接命中缓存 |
++| 1.2.7 | 可选的 **115 客户端直连（302）模式**：用播放器自己的 User-Agent 去飞牛取链，返回 `302 Location: <115直链>`，播放器直接向 115 拉流 |
++| 1.2.8 | FPK 安装向导新增「配置存放位置」(`wizard_config_dir`，留空用飞牛默认 `TRIM_PKGETC`)；安装向导的连接/账号写入 `bridge.env`；FPK 环境变量白名单支持 `CLOUD_302` / `BRIDGE_DEBUG_LOG`；文档改为 FPK 优先 |
++| 1.2.9 | FPK 安装向导改为 5 步引导，每步都有说明（配置存放位置、飞牛影视连接、桥接后台账号、115 客户端直连 302 模式、确认安装）；新增 `wizard_cloud_302` 选项（默认启用）及配置向导的 302 切换 |
++
++完整记录见 [CHANGELOG.md](CHANGELOG.md)。
++
++## 工作原理
++
++默认 **代理模式**（1.2.5 起）：
++
++```text
++小幻影视 ──HTTP──> fnos-emby-bridge :8096 ──HTTPS──> 115 CDN
++                        │
++                        └─ 同一时刻只保留同一条目的一条上游连接
++```
++
++可选的 **115 客户端直连模式**（1.2.7+；Docker 用 `/data/cloud-302`、FPK 用 `<config dir>/cloud-302`，或 `CLOUD_302=1`）：
++
++```text
++小幻影视 ──HTTP──> fnos-emby-bridge :8096 ──302──> 115 CDN
++                                                     ▲
++                          播放器直接从 115 拉流 ────┘
++```
++
++302 模式下桥接只处理元数据和重定向，视频字节由播放器从 115 直接下载。115 直链严格绑定
++请求时的 User-Agent：桥接因此用播放器的 `User-Agent`（小幻影视发送
++`RodelPlayer/2.2612.22.0 (...)`）去调飞牛 `stream`，而不是使用固定的 UA。
++
++## 安装
++
++支持两种安装方式：**飞牛应用（FPK）是推荐方式**，适合飞牛用户；Docker 是通用备选。
++
++### 飞牛应用（FPK，推荐）
++
++1. 在 [Releases](https://github.com/valing1837/fnos-emby-bridge-rodel/releases) 页面下载
++   最新的 `fnos-emby-bridge-<版本>.fpk`。
++2. 打开飞牛网页版 →「应用中心 → 手动安装」，上传 `.fpk`，按安装向导填写：
++   - **飞牛影视地址** —— 如 `http://192.168.1.10:8005`（用局域网 IP，不能用 127.0.0.1）
++   - **飞牛影视账号 / 密码**
++   - **桥接后台账号 / 密码** —— 只用于桥接自己的后台 `http://<NAS_IP>:8096/admin`，
++     与飞牛影视账号无关
++   - **配置存放目录**（`wizard_config_dir`，1.2.8 新增）—— NAS 上的绝对路径，用于保存
++     `bridge.env`、`admin.pass` 和 `bridge-config.json`；安装时会自动创建。留空则使用
++     飞牛默认应用配置目录（`TRIM_PKGETC`）。
++3. 安装完成后打开 `http://<NAS_IP>:8096/admin` 确认配置。
++4. 要启用 115 客户端直连（302）模式：在配置目录的 `bridge.env` 中设置 `CLOUD_302=1`，或在
++   该目录创建 `cloud-302` 文件，然后重启应用；删除该文件 / 设置 `CLOUD_302=0` 回退代理模式。
++
++### Docker（通用备选）
++
++下面以通用 Linux 路径 `/opt/fnos-emby-bridge` 为例，任何目录都可以，只要挂载到容器内
++`/data` 即可。
++
++```bash
++sudo mkdir -p /opt/fnos-emby-bridge
++sudo curl -L -o /opt/fnos-emby-bridge/bridge \
++  https://github.com/valing1837/fnos-emby-bridge-rodel/releases/download/v1.2.9/fnos-emby-bridge-1.2.9-linux-amd64
++sudo chmod 755 /opt/fnos-emby-bridge/bridge
++
++sudo docker run -d --name fnos-emby-bridge --restart unless-stopped \
++  -p 8096:8096 \
++  -e FNOS_BASE=http://<NAS_IP>:8005 \
++  -e FNOS_USER=<fnOS user> \
++  -e FNOS_PASS=<fnOS password> \
++  -e ADMIN_USER=admin \
++  -e ADMIN_PASS=<strong password> \
++  -e PORT=8096 \
++  -e CONFIG_PATH=/data/bridge-config.json \
++  -v /opt/fnos-emby-bridge:/data \
++  alpine:3.20 /data/bridge
++```
++
++或者用 Docker Compose：
++
++```yaml
++services:
++  fnos-emby-bridge:
++    image: alpine:3.20
++    container_name: fnos-emby-bridge
++    command: ["/data/bridge"]
++    restart: unless-stopped
++    ports:
++      - "8096:8096"
++    environment:
++      FNOS_BASE: http://<NAS_IP>:8005
++      FNOS_USER: <fnOS user>
++      FNOS_PASS: <fnOS password>
++      ADMIN_USER: admin
++      ADMIN_PASS: <strong password>
++      PORT: "8096"
++      CONFIG_PATH: /data/bridge-config.json
++    volumes:
++      - /opt/fnos-emby-bridge:/data
++```
++
++Docker 中开启 115 客户端直连：`touch /opt/fnos-emby-bridge/cloud-302`；回退：
++`rm /opt/fnos-emby-bridge/cloud-302`。开关在下一次请求时生效，无需重启容器。
++
++### 其他部署方式
++
++原始 fnOS/fpk 文档及环境变量见 [docs/UPSTREAM_README.md](docs/UPSTREAM_README.md)；
++上游的构建脚本和 fpk 打包结构保持不变。
++
++Release 附件：`fnos-emby-bridge-<版本>.fpk`（飞牛应用）、
++`fnos-emby-bridge-<版本>-linux-amd64`（Docker 二进制）、
++`fnos-emby-bridge-<版本>-cloud-fix.patch`（源码差异）、`SHA256SUMS`。
++
++## 安装后的客户端连接
++
++FPK 安装完成后，在 小幻影视（或其他 Emby 兼容客户端）里添加 Emby 服务器：
++
++- **服务器地址**：`http://<NAS_IP>:8096`
++- **账号 / 密码**：用**飞牛影视的账号密码**（和安装向导里填的飞牛影视账号一致）
++- 向导里设置的**桥接后台账号**只用于 `http://<NAS_IP>:8096/admin` 的管理页面，不是客户端登录账号
++- 远程播放时把 `<NAS_IP>` 换成 飞鼠组网 / Tailscale / WireGuard 的地址（或 HTTPS 反代域名）
++
++
++## 配置
++
++标准桥接环境变量与上游一致；本项目新增或修改的配置：
++
++| 配置 | 默认值 | 说明 |
++|---|---|---|
++| `cloud-302`（文件） | 不存在 → 代理模式 | 文件存在即启用 115 客户端直连（302）模式。Docker：`/data/cloud-302`；FPK：`<配置目录>/cloud-302` |
++| `CLOUD_302`（环境变量） | 未设置 | `1`/`true` 开启，`0`/`false` 关闭，优先级高于文件 |
++| `BRIDGE_DEBUG_LOG`（环境变量） | `/data` 存在时默认 `/data/bridge-debug.log`；否则 `<配置目录>/bridge-debug.log`（FPK） | 诊断日志路径 |
++| `wizard_config_dir`（FPK 安装向导） | 留空 → `TRIM_PKGETC` | 配置存放目录（`bridge.env` / `admin.pass` / `bridge-config.json`），记录在 `<TRIM_PKGETC>/config-dir` |
++
++### 诊断日志格式
++
++`bridge-debug.log` 按请求记录：`handleStream`、`cachedStream ... hit=`、
++`transparent attempt/status`、`302`、`prefetch start/done` 及连接取消事件。
++不含签名 URL 的 query、Cookie 或 token。
++
++## 诊断
++
++在 NAS 上查看：
++
++```bash
++tail -n 100 /opt/fnos-emby-bridge/bridge-debug.log   # Docker；FPK：<配置目录>/bridge-debug.log
++```
++
++典型日志：
++
++- `cachedStream ... hit=true` —— 命中了 10 分钟的 stream 响应缓存。
++- `stream cancel previous media=...` —— 已取消同一条目的旧 115 上游连接（1.2.5）。
++- `transparent attempt=1 status=206` —— 115 直链返回正常的部分内容响应。
++- `302 media=... host=cdnfhnfile.115cdn.net` —— 已发出客户端直连重定向（1.2.7+）。
++
++302 模式下桥接看不到 115 的响应；客户端侧的 403 只会出现在播放器日志里。删除
++`cloud-302` 即立即回到代理模式。
++
++## 从源码构建
++
++要求：Go 1.24 或更高、Git。
++
++```bash
++go vet ./...
++go test ./...
++CGO_ENABLED=0 GOOS=linux GOARCH=amd64 \
++  go build -ldflags="-s -w" -o fnos-emby-bridge ./cmd/fnos-emby-bridge
++```
++
++使用 Go 1.24.6 验证通过。仓库保留上游 `build.sh` 及 fpk 打包文件；GitHub Actions 在每次
++push 到 `main` 时执行 `go vet`、`go test` 和 fpk 构建，push `v*` tag 时自动发布 Release。
++
++## 兼容性与限制
++
++- **网盘**：115 网盘（`cloud_storage_type=3`），配合飞牛的「网盘优先直连播放」。
++- **客户端**：Windows 小幻影视 2.2612.22.0；其他 Emby 客户端可能可用，但不是本补丁的目标。
++- **已验证**：局域网连续 3 个 115 视频；飞鼠组网远程，302 模式秒播。
++- 115 的并发连接限制是「账号 + 文件」规则，无法绕过。302 模式下桥接无法串行化播放器的
++  连接；如果播放器对同一文件开了超过约 2 条连接，删除 `cloud-302` 回到代理模式。
++- 不转码：能否播放取决于客户端解码能力。
++- 115 直链绑定 User-Agent，不要更换取链时使用的 User-Agent。
++- 1.2.3 中夸克等其他云盘的改动沿用上游设计，不是本仓库的重点验证对象。
++
++## 故障排查
++
++- **`403 {"message":"115 pmt 3-2"}`** —— 115 并发连接配额。若 302 模式开启，删除
++  `cloud-302` 回到代理模式（1.2.5 的串行化会生效）。
++- **播放要等几秒** —— 首次 `/v/api/v1/stream` 较慢。先打开条目详情页 2–3 秒再点播放
++  （利用预取）；若没经过详情页，首次请求仍会等待。
++- **远程播放慢** —— 代理模式下视频经过 NAS 上行。启用 `cloud-302`，并用飞鼠组网 /
++  Tailscale / WireGuard（或 HTTPS 反代）连到 `:8096`。
++- **`/debug/requests` 返回 404** —— 该端点仅限 loopback；Docker 里请求来自 Docker 网关。
++  请改用 `bridge-debug.log`。
++
++## 贡献
++
++欢迎提交 Issue 和 Pull Request。请阅读 [CONTRIBUTING.md](CONTRIBUTING.md) 并使用 Issue 模板。
++报告问题时请勿附带 token 或带签名的媒体 URL。
++
++## 许可证与致谢
++
++- 许可证：**GNU GPL-3.0**，见 [LICENSE](LICENSE)。
++- 基于 [frilxy/fnos-emby-bridge](https://github.com/frilxy/fnos-emby-bridge)（GPL-3.0）和
++  [ssabv/fnos-emby-bridge](https://github.com/ssabv/fnos-emby-bridge)。
++- 协议行为参考社区项目 [QiaoKes/fntv-electron](https://github.com/QiaoKes/fntv-electron)。
++- 感谢上游作者及 fnOS / Emby 社区。
++
++本项目为社区项目，与 fnOS、小幻影视、115 官方无关。
+diff --git a/SECURITY.md b/SECURITY.md
+new file mode 100644
+index 0000000..456ff14
+--- /dev/null
++++ b/SECURITY.md
+@@ -0,0 +1,35 @@
++# Security Policy
++
++## Reporting a vulnerability
++
++Please do not report security vulnerabilities through public GitHub issues.
++
++Use GitHub's private vulnerability reporting:
++<https://github.com/valing1837/fnos-emby-bridge-rodel/security/advisories/new>
++
++Please include steps to reproduce, affected version/commit, and any relevant log snippets
++(redact signed URLs, tokens and cookies).
++
++## Scope and operational notes
++
++This project is a personal media bridge; its security depends on how it is exposed:
++
++- Prefer **Tailscale, WireGuard, 飞鼠组网 or another VPN** for remote access. Do not expose
++  port `8096` directly to the public internet.
++- If an HTTPS reverse proxy is used, terminate TLS at the proxy, keep the `Host` header of the
++  external domain, and expose only `/Videos`, `/Items`, and the other Emby endpoints needed by
++  the player. Do not expose the admin panel to untrusted networks.
++- Do not expose the fnOS media service port (typically `8005`) or the Docker socket.
++- The bridge stores fnOS credentials in its environment/configuration. Treat the container
++  environment and `/data` configuration files as secrets.
++- `api_key` appears in media URLs. Use TLS for any content that traverses an untrusted network.
++- Never commit tokens. If a token is accidentally committed, revoke it immediately.
++
++The latest release and `main` receive fixes. Older versions are provided as-is.
++
++## Supported versions
++
++| Version | Supported |
++|---|---|
++| 1.2.7 | Yes |
++| < 1.2.7 | No |
+diff --git a/_regen129.py b/_regen129.py
+new file mode 100644
+index 0000000..2828d35
+--- /dev/null
++++ b/_regen129.py
+@@ -0,0 +1,12 @@
++﻿import shutil, os, subprocess, hashlib
++src=r'C:\Users\Valing\Desktop\DeepSeek\agent\fnos-emby-bridge-rodel'
++dst=r'C:\Users\Valing\Desktop\DeepSeek\agent\_upstream_tmp'
++shutil.copytree(src,dst,dirs_exist_ok=True,ignore=shutil.ignore_patterns('.git'))
++subprocess.run(['git','-C',dst,'add','-A'],check=True,capture_output=True)
++out=subprocess.run(['git','-C',dst,'diff','--cached','--binary','--','.',':(exclude)release',':(exclude)patches'],capture_output=True,check=True).stdout
++p=os.path.join(src,'patches','fnos-emby-bridge-1.2.9-cloud-fix.patch'); open(p,'wb').write(out)
++print('patch',len(out),hashlib.sha256(out).hexdigest())
++h1=hashlib.sha256(open(os.path.join(src,'release','fnos-emby-bridge-1.2.9-linux-amd64'),'rb').read()).hexdigest()
++h2=hashlib.sha256(out).hexdigest()
++open(os.path.join(src,'release','SHA256SUMS'),'w',encoding='ascii',newline='\n').write(f'{h1}  fnos-emby-bridge-1.2.9-linux-amd64\n{h2}  fnos-emby-bridge-1.2.9-cloud-fix.patch\n')
++print(open(os.path.join(src,'release','SHA256SUMS')).read())
+diff --git a/_wizard_config.py b/_wizard_config.py
+new file mode 100644
+index 0000000..41e8f79
+--- /dev/null
++++ b/_wizard_config.py
+@@ -0,0 +1,16 @@
++﻿import json
++p=r'C:\Users\Valing\Desktop\DeepSeek\agent\fnos-emby-bridge-rodel\fpk\fnos-emby-bridge\wizard\config'
++d=json.load(open(p,encoding='utf-8'))
++# Add a general tip to existing steps if not already there
++d[0]['items'].insert(0, {"type":"tips","helpText":"只填需要修改的项目；留空将保持当前配置不变。保存后桥接服务会自动重启。"})
++d[1]['items'].insert(0, {"type":"tips","helpText":"这是桥接管理页面 http://<NAS_IP>:8096/admin 的登录账号，与飞牛影视账号无关；留空则保持当前值。"})
++if not any(st.get('stepTitle','').find('115 客户端直连')>=0 for st in d):
++    d.append({
++      "stepTitle":"115 客户端直连（302）模式",
++      "items":[
++        {"type":"tips","helpText":"启用（推荐）：桥接返回 302，播放器直接向 115 拉流，远程播放不占 NAS 上行。\n不启用：走 NAS 代理（最稳），远程视频经过 NAS 上行。\n如果播放出现 403「115 pmt 3-2」，请改回不启用。仅对 115 网盘生效。"},
++        {"type":"select","field":"wizard_cloud_302","label":"115 客户端直连（302）模式","initValue":"","options":[{"label":"保持不变（默认）","value":""},{"label":"启用（推荐）","value":"1"},{"label":"不启用（使用 NAS 代理）","value":"0"}]}
++      ]
++    })
++with open(p,'w',encoding='utf-8',newline='\n') as f: json.dump(d,f,ensure_ascii=False,indent=2); f.write('\n')
++print('config steps',len(d))
+diff --git a/_wizard_install.py b/_wizard_install.py
+new file mode 100644
+index 0000000..45a17cf
+--- /dev/null
++++ b/_wizard_install.py
+@@ -0,0 +1,46 @@
++﻿import json
++p=r'C:\Users\Valing\Desktop\DeepSeek\agent\fnos-emby-bridge-rodel\fpk\fnos-emby-bridge\wizard\install'
++old=json.load(open(p,encoding='utf-8'))
++# Rebuild the wizard as a guided five-step flow using the existing field names.
++new=[
++  {
++    "stepTitle": "第 1 步｜配置存放位置（可留空用默认）",
++    "items": [
++      {"type":"tips","helpText":"配置存放位置用于保存 bridge.env、admin.pass 和 bridge-config.json。\n推荐：留空，使用飞牛默认应用配置目录（TRIM_PKGETC，由飞牛自动管理）。\n只有想把配置放到指定数据卷时，才填写 NAS 上的绝对路径（如 /vol1/data/fnos-emby-bridge），安装时会自动创建。"},
++      {"type":"text","field":"wizard_config_dir","label":"配置存放目录（绝对路径；留空 = 使用飞牛默认目录）","initValue":"","rules":[{"pattern":"^$|^/.*","message":"需要是绝对路径（以 / 开头），或留空使用默认"}]}
++    ]
++  },
++  {
++    "stepTitle": "第 2 步｜连接飞牛影视（必填）",
++    "items": [
++      {"type":"tips","helpText":"填写本机飞牛影视服务的地址和飞牛影视账号密码。\n地址示例：http://192.168.1.10:8005（请换成你 NAS 的局域网 IP，不能用 127.0.0.1）。\n端口通常是 8005；地址末尾不要带 /web 等路径。"},
++      {"type":"text","field":"fnos_base","label":"飞牛影视地址（形如 http://192.168.1.10:8005）","rules":[{"required":True,"message":"请填写飞牛影视地址"},{"pattern":"^https?://.+","message":"需要以 http:// 或 https:// 开头"}]},
++      {"type":"text","field":"fnos_user","label":"飞牛影视账号","rules":[{"required":True,"message":"请填写飞牛影视账号"}]},
++      {"type":"password","field":"fnos_pass","label":"飞牛影视密码","rules":[{"required":True,"message":"请填写飞牛影视密码"}]}
++    ]
++  },
++  {
++    "stepTitle": "第 3 步｜设置桥接后台账号（必填，可自拟）",
++    "items": [
++      {"type":"tips","helpText":"桥接后台账号只用于登录桥接自己的管理页面 http://<NAS_IP>:8096/admin，和飞牛影视账号无关。\n请自行设置一个独立的后台账号和密码（密码至少 6 位）；不要把飞牛影视密码填到这里。"},
++      {"type":"text","field":"admin_user","label":"桥接后台账号（自行设定，例如 admin）","initValue":"admin","rules":[{"required":True,"message":"请设置后台管理账号"},{"pattern":"^[A-Za-z0-9._-]{2,32}$","message":"2-32 位，仅限字母、数字、点、下划线、短横线"}]},
++      {"type":"password","field":"admin_pass","label":"桥接后台密码（自行设定，至少 6 位）","rules":[{"required":True,"message":"请设置后台管理密码"},{"pattern":"^.{6,}$","message":"至少 6 位"}]}
++    ]
++  },
++  {
++    "stepTitle": "第 4 步｜115 客户端直连（302）模式",
++    "items": [
++      {"type":"tips","helpText":"这是本次最重要的选项（默认推荐启用）。\n• 启用（推荐）：桥接返回 302 给播放器，播放器直接向 115 拉流。远程播放不占 NAS 上行，起播更快；仅对 115 网盘生效。\n• 不启用：走 NAS 代理模式（最稳），但远程播放的视频流量会经过 NAS 上行。\n• 如果播放出现 403「115 pmt 3-2」错误，请改回不启用（或稍后在配置目录删除 cloud-302）。两种模式安装后都能修改。"},
++      {"type":"radio","field":"wizard_cloud_302","label":"是否启用 115 客户端直连（302）模式？","initValue":"1","options":[{"label":"启用（推荐）","value":"1"},{"label":"不启用（使用 NAS 代理）","value":"0"}]}
++    ]
++  },
++  {
++    "stepTitle": "第 5 步｜确认安装",
++    "items": [
++      {"type":"tips","helpText":"点击安装后将保存以上配置。安装完成后：\n1) 浏览器打开桥接后台 http://<NAS_IP>:8096/admin，用第 3 步设置的桥接后台账号登录。\n2) 小幻影视（或其他 Emby 客户端）添加 Emby 服务器：地址 http://<NAS_IP>:8096，账号密码用飞牛影视账号（不是桥接后台账号）。\n3) 之后要改选项：应用中心 → Emby Bridge → 配置，或编辑配置目录下的 bridge.env。"}
++    ]
++  }
++]
++with open(p,'w',encoding='utf-8',newline='\n') as f: json.dump(new,f,ensure_ascii=False,indent=2); f.write('\n')
++print('wizard/install steps',len(new))
++
+diff --git a/docs/115-optimization.md b/docs/115-optimization.md
+new file mode 100644
+index 0000000..4e02285
+--- /dev/null
++++ b/docs/115-optimization.md
+@@ -0,0 +1,129 @@
++# 115 Cloud Drive playback optimization notes
++
++This document describes the root causes, measurements and implementation details behind the
++changes in versions 1.2.3–1.2.8. It is based on testing with fnOS, 115 Cloud Drive and
++RodelPlayer 2.2612.22.0 on Windows 11.
++
++## 1. `115 pmt 3-2` is a concurrent connection quota
++
++Error returned by 115 CDN:
++
++```json
++{"status":403,"message":"115 pmt 3-2","request_id":"..."}
++```
++
++A direct experiment against the same 115 URL, using the same User-Agent:
++
++| Concurrent requests | Result |
++|---|---|
++| 2 | 206 for both |
++| 3 | the third returns `403 {"message":"115 pmt 3-2"}` |
++| 4 | also 403 |
++
++The limit applied to the account + file (not to a specific User-Agent). Changing the UA does
++not avoid it; it only makes the request fail if the link was issued for another UA.
++
++### Why RodelPlayer hit it
++
++During playback the mpv engine issues Range requests in this order:
++
++1. `bytes=0-` — open the file and read the Matroska header
++2. `bytes=<near EOF>-` — seek to the tail to read Cues
++3. `bytes=<small offset>-` — read the media body
++
++The first two overlap. Together with a connection on the fnOS side this leaves three active
++connections to 115 for the same file. A retry seconds later succeeds after the old connections
++are released. This explains the observed pattern: "retry a few times and it plays; the next
++episode fails again".
++
++### Fix (1.2.5)
++
++`internal/emby/handler.go` keeps a per-media cancel entry. When a new Range request arrives
++for the same `mediaGuid` (cloud type 3 = 115), the previous upstream request context is
++cancelled before the new upstream connection is opened. Only one bridge→115 connection is
++active at a time. The cancelled client response is the one the player has already abandoned
++because it is seeking.
++
++The cancel entry is reference counted by an id, so the cleanup of an old request cannot
++remove the registration of the new one.
++
++## 2. First stream response latency
++
++Measurements on a cold item (first time an item's stream is requested):
++
++| Call | Time |
++|---|---|
++| `POST /v/api/v1/stream` (first) | 2.49 s – 3.30 s |
++| `POST /v/api/v1/stream` (same item, immediately after) | ~0.01 s |
++
++The first call makes fnOS generate the 115 link; later calls hit the fnOS-side cache. A new
++item or a different User-Agent invalidates that benefit.
++
++### Fix (1.2.3 + 1.2.6)
++
++- `cachedStream` caches the `stream` response for 10 minutes (same TTL as fntv-electron's
++  `GetStreamCached`). The cache key is `streamresp:<token>:<mediaGuid>[:<sha256(ua)[:16]>]`.
++- `enrichMediaSources` (called by the detail page `/Items/{id}` and `PlaybackInfo`) starts an
++  asynchronous prefetch for the item. `ttlCache.Do` single-flight ensures only one fnOS call
++  is made even with concurrent requests.
++- After a playback request, the last player User-Agent is remembered per session. In 302
++  mode, detail-page prefetch uses that UA so the 115 link is bound to the player, not the
++  API client.
++
++Measured effect: detail request returns in ~0.04 s; the following playback request after the
++prefetch completes is a cache hit (`hit=true`) and gets a response in ~0.34 s instead of
++waiting for the initial stream call.
++
++## 3. Direct (302) mode and UA binding
++
++### UA binding experiment
++
++Request a 115 link with a custom UA, then fetch it with different UAs:
++
++| Fetch UA | Status |
++|---|---|
++| same as link-generating UA | 206 |
++| different UA | 403 |
++| official Flutter UA (link generated for custom UA) | 403 |
++
++So the link must be generated with the exact User-Agent that will use it.
++
++### Implementation (1.2.7)
++
++1.2.8 adds the same controls for FPK installs: `CLOUD_302` / `BRIDGE_DEBUG_LOG` are in the
++FPK environment whitelist, and `cloud-302` may also be placed in the configuration directory
++(`CONFIG_PATH` sibling) when `/data` does not exist.
++
++- Enabled by the presence of `/data/cloud-302` (or `CLOUD_302=1`).
++- `handleStream` reads `r.UserAgent()` (observed on RodelPlayer: `RodelPlayer/2.2612.22.0 (Windows ...)`).
++- It calls `cachedStreamWithUA(ctx, client, mediaGuid, clientUA)`; `fn.Client.Stream` sends
++  that UA in `header.User-Agent` to fnOS.
++- If the response is cloud type 3 (115) with a URL, the bridge responds
++  `302 Found` with `Location: <115 URL>` and no body. mpv follows the redirect with the same
++  UA and reads the 115 CDN directly.
++- Other cloud types and local NAS files fall through to the normal proxy path.
++
++### Trade-off
++
++In 302 mode the bridge cannot serialise the player's upstream connections. If the mpv engine
++opens more than the allowed number of concurrent connections to the same 115 file, the quota
++error can return. Remove the `cloud-302` file to revert immediately to proxy mode (1.2.5).
++The tested client (RodelPlayer) played three consecutive 115 videos without errors on LAN and
++remote over a mesh VPN.
++
++## 4. Supporting changes from 1.2.3
++
++- Quark chunked path (`serveChunked`) now returns at most 10 MiB per client request and checks
++  the upstream status before writing the 206 response headers.
++- `serveTransparent` retries retryable upstream statuses (403, 408, 429, 5xx) with
++  1s / 2s / 4s backoff, up to 4 attempts, as a safety net. With 1.2.5 the retries are normally
++  not needed for 115.
++- `bridge-debug.log` diagnostics are written on `/data` when it exists. Set
++
++  ```text
++  BRIDGE_DEBUG_LOG=/some/path
++  ```
++
++  to redirect them. No signed query, Cookie, or token is recorded.
++- Regression tests added in `internal/emby`: cache across Range requests, 10 MiB chunk cap,
++  retry on 403, connection cancellation.
+diff --git a/docs/UPSTREAM_README.md b/docs/UPSTREAM_README.md
+new file mode 100644
+index 0000000..fc8e54f
+--- /dev/null
++++ b/docs/UPSTREAM_README.md
+@@ -0,0 +1,227 @@
++<div align="center">
++  <img src="docs/icon.png" width="128" alt="Emby Bridge">
++  <h1>Emby Bridge</h1>
++  <p>把飞牛影视的媒体库以 Emby 协议暴露给第三方客户端</p>
++</div>
++
++把**飞牛影视（fnOS）**的媒体库以 **Emby 协议**暴露出来，让 Yamby、小幻影视、Infuse、VidHub、
++爆米花等客户端直接连。支持浏览、播放，以及在兼容的客户端中下载 NAS 本地视频原文件。
++
++本仓库 fork 自 [ssabv/fnos-emby-bridge](https://github.com/ssabv/fnos-emby-bridge)（原项目已停止维护），
++在其基础上修复了一批客户端兼容问题，并额外提供飞牛 `.fpk` 安装包。改动集中在 `internal/emby`，
++[`fixes.patch`](fixes.patch) 是早期相对上游的差异快照，不包含后续全部改动。
++构建请使用本仓库源码，逐版本改动见 [`CHANGELOG.md`](CHANGELOG.md)。
++
++> ⚠️ **不做转码**：桥接只做直连/直封装，能否播放取决于客户端能否解码原文件。
++> `4K HEVC Main10 + TrueHD Atmos`、`DTS-HD MA` 这类格式手机端普遍解不动——那是设计边界，
++> 不是 bug。需要任何格式都能播，请用真正的 Jellyfin/Emby，或让客户端走软解。
++
++## 元数据支持
++
++| 字段 | 支持情况 |
++|---|---|
++| 类型 / Genres | ✅ 飞牛 `genres` id 经 `/tag/genres` 映射为名称，详情/筛选可用 |
++| 标签 / Tags | ❌ 飞牛 item 接口没有用户标签字段；`/Tags`、`Tags`、`TagItems` 只能返回空 |
++| 官方分级 / OfficialRating | ✅ 来自 `content_ratings` |
++| 年份 / 国家 / 工作室 | 年份按飞牛习惯合并为**年代**（`2000s`，同时兼容单年筛选）；国家支持；工作室飞牛无数据 |
++| 人物 / Persons | ✅ 演员/导演等；点开演员可看作品列表（含 Other/AV 库的 `Video` 条目，归入「电影」分区） |
++| 媒体库封面 | ✅ 用库内 3 张不同海报拼接，**库内容变化时**才重新生成 |
++
++## 版本号约定
++
++- 只发**正式版**：`1.x.y`，tag `v1.x.y`，全部为普通 Release，不再使用预发布/构建号后缀。
++- 每次修改递增 patch：`1.1.13` → `1.1.14`；安装器按数字段比较，不会报「已安装相同版本」。
++- 只发布原生 fpk；不再构建 Docker 镜像。
++
++## v1.1 新增
++
++- **搜索**：`SearchTerm` 接飞牛 `/search/list`，不再"搜什么都返回整库"。
++- **排序/筛选**：多键排序、真实 `DateCreated`（入库时间）、`Genres`/`Years`/`OfficialRatings`/
++  `Is4K`/`IsHD`/已看/未看/可续播/喜欢筛选；`/Genres`、`/Years`、`/Items/Filters` 返回真实字典。
++- **首页**：TV 库 `Latest` 返回最新集；`/Shows/NextUp` 支持跨剧"下一集"；`Resume` 改用
++  `/play/list` 并按用户隔离。
++- **字幕**：外挂字幕（`subtitle_streams.is_external=1`）可通过 Emby 字幕端点加载。
++- **图片**：支持官方完整图片路径、多背景图、ETag/Cache-Control。
++- **用户**：真实用户 Id/Name；`Rating`（喜欢/不喜欢）与 `HideFromResume` 落本地状态。
++- **鉴权**：媒体端点默认要求有效 token（登录后自动带）；`ALLOW_ANON=1` 可临时放开排障。
++- **性能**：媒体库/详情/播放信息/流列表/搜索/标签字典加 TTL 缓存与请求合并。
++
++---
++
++## 安装
++
++### 方式 A：fnOS 应用包（推荐）
++
++1. 从 [Releases](https://github.com/frilxy/fnos-emby-bridge/releases) 下载最新的
++   `fnos-emby-bridge-<版本>.fpk`
++2. 用浏览器打开 **fnOS 网页版** →「应用中心」→「手动安装」→ 上传 FPK。升级也从这里覆盖安装；
++   如果手机端提示「无法更新」，请改用网页版，不用先卸载。
++3. 向导第一步填飞牛影视地址（形如 `http://192.168.1.10:8005`，**必须用局域网 IP**）、账号、密码
++4. 向导第二步**设定桥接后台账号与密码**（这个只用于打开桥接自己的后台，与飞牛影视账号无关）
++5. 装完从桌面「Emby Bridge」进后台，确认连接状态
++
++#### 后台账号密码
++
++后台地址 `http://<NAS_IP>:8096/admin`，账号密码就是向导第二步设定的那组。
++
++| 事项 | 做法 |
++|---|---|
++| 修改 | 应用中心 → Emby Bridge → **配置** → 「修改桥接后台账号」，保存后自动重启 |
++| 查看当前生效值 | `<应用配置目录>/admin.pass`，每次启动按实际生效的账号密码刷新 |
++| 配置源文件 | 同目录下的 `bridge.env`（含飞牛连接信息与后台账号密码，权限 600） |
++
++`<应用配置目录>` 即飞牛的 `TRIM_PKGETC`，应用包安装的情况下形如
++`/vol6/@appconf/fnos-emby-bridge/`。
++
++> 本 fork **去掉了旧版本内置的 `admin123` 默认密码**（那等于后台没有鉴权），也不再自动生成
++> 随机密码（随机值只写在文件里、没人会看到，反而与真正生效的凭据不一致）。现在没设密码、
++> 或仍沿用 `admin123` 时服务会**拒绝启动**，并在应用中心给出提示，引导你显式设置。
++
++---
++
++## 客户端连接
++
++服务器地址 `http://<NAS_IP>:8096`，账号密码用**飞牛影视的账号**。
++
++| 客户端 | 说明 |
++|---|---|
++| Infuse / VidHub | 类型选 **Emby**；能直通 HEVC / DTS / TrueHD |
++| 全部客户端 | v1.1 起媒体端点要求登录 token（客户端正常登录即可）；图片/流地址也会带 `api_key` |
++| Yamby / 小幻影视 | 已验证可用；能否播放取决于设备解码能力 |
++| 爆米花 / Findroid | 可用 |
++
++### 下载视频原文件
++
++使用 **1.2.1 或更新版本**。Yamby 已实测：用飞牛影视账号登录桥接后，在 NAS 本地电影、单集或普通视频的详情菜单选择「下载」。如果此前在 1.2.0 上下载报 401，升级后请删除失败任务，重新发起下载。
++
++下载直接保存原文件，不转码，保留原文件名（包括中文）。上游支持 HTTP Range 时可断点续传。下载按钮由客户端提供，桥接不负责客户端的离线任务管理。**暂不支持云盘、STRM、整季批量下载或离线同步。**
++
++对应的 Emby 接口是 `GET /Items/{id}/Download`，可带 `/emby` 前缀，必须登录。
++
++---
++
++## 环境变量
++
++| 变量 | 说明 |
++|---|---|
++| `FNOS_BASE` | 飞牛影视地址，**必须带 `http://`**，如 `http://192.168.10.229:8005` |
++| `FNOS_USER` / `FNOS_PASS` | 飞牛影视账号密码 |
++| `PORT` | 监听端口，默认 `8096` |
++| `CONFIG_PATH` | 配置文件路径 |
++| `ADMIN_USER` / `ADMIN_PASS` | 后台账号密码 |
++| `HOST` | 绝对 URL 兜底主机（正常走请求 Host，一般不用设） |
++| `AUDIO_TRACK_HINT` | 本 fork 新增，`0` 关闭音轨兼容性提示 |
++| `ALLOW_ANON` | 排障用：`1` 时允许无 token 访问媒体端点（默认严格鉴权，不建议长期开启） |
++
++> 飞牛影视实际端口是 **8005**（上游 `main.go` 注释里的示例端口是错的）。
++> 应用内不要用 `127.0.0.1` 访问飞牛影视（除非与影视服务同网络命名空间）。
++
++---
++
++## 构建与发布
++
++```bash
++./build.sh      # vet + test + 编译桥接 + 编译 actorart + 打 fpk，产物都在 dist/
++```
++
++一次产出三样东西，全部落在 `dist/`：
++
++| 文件 | 用途 |
++|---|---|
++| `fnos-emby-bridge-<版本>.fpk` | 装到 fnOS 的应用包 |
++| `actorart` | 演员图灌注工具（需 root 运行，见下） |
++| `fnos-emby-bridge-patched` | 裸二进制，排障用 |
++
++本地工具链和构建缓存统一收在仓库内的 `.local/`（已 gitignore）：`.local/go` 是 Go 工具链，
++`.local/gocache`、`.local/gopath` 是编译/模块缓存。`build.sh` 会自动优先使用 `.local/go`，
++所以整个仓库拷走即可离线构建，不会往工作区根目录或系统分区散落文件。
++
++打包**不依赖飞牛官方 fnpack**：`fpk/pack.sh` 优先用它，没装则用标准 `tar` 复刻同样的结构
++（fpk 本质就是一个 ustar tar.gz），因此 CI 无需额外下载任何打包工具。
++
++GitHub Actions：
++
++| 工作流 | 触发 | 作用 |
++|---|---|---|
++| `Build` | push / PR | 跑 `go vet` + `go test`，构建 fpk 并作为 artifact 上传 |
++| `Release` | push `v*` tag（或手动触发） | 构建 fpk → 发 Release → 附上 fpk |
++
++**发新版只需三步**：改 `fpk/fnos-emby-bridge/manifest` 里的 `version` → 提交推送 →
++`git tag v<版本> && git push origin v<版本>`。tag 与 manifest 版本不一致时工作流会直接失败，
++避免发错版本。构建产物（`dist/`）不入库。
++
++---
++
++## 目录
++
++| 路径 | 说明 |
++|---|---|
++| `cmd/fnos-emby-bridge/` | 桥接入口（后台服务、配置） |
++| `internal/emby/` | Emby 协议实现，本 fork 的改动集中在这里 |
++| `internal/fn/` | 飞牛影视私有接口客户端 |
++| `internal/admin/` | 后台界面（图标内嵌，无外部静态资源依赖） |
++| `fpk/` | 飞牛应用包工程：`manifest`、生命周期脚本、wizard、图标源 |
++| `fpk/fnos-emby-bridge/cmd/` | 生命周期脚本：配置在 `TRIM_PKGETC`，运行数据在 `TRIM_PKGVAR` |
++| `fpk/图标.png` | **唯一图标源**（已抠白底、带 alpha）；`fpk/make-icons.sh` 由它派生各尺寸 PNG，`fpk/图标.jpg` 是原始素材 |
++| `docs/` | 由图标源派生的图片，供本说明使用 |
++| `fixes.patch` | 早期相对上游的文本差异快照，不用于构建当前版本 |
++
++---
++
++## 演员头像（可选）
++
++飞牛「其他」类型库不刮演员头像（`person.profile` 恒为空），而这类库的演员图通常由刮削工具
++写在影片目录的 `.actors/<演员名>.jpg`。飞牛人物编辑器本身支持上传头像，仓库带一个批量工具
++把这些图灌进人物库：
++
++```bash
++# 1) 只列清单（dry-run）
++sudo ./actorart                       # 自动找配置（@appconf / @appdata、bridge.env / bridge-config.json）
++
++# 2) 确认后写入（自动生成备份 json）
++sudo ./actorart -apply
++
++# 3) 需要时回滚
++sudo ./actorart -restore actorart-backup-<时间>.json
++```
++
++- **需要 root**：`.actors` 里的图片通常是刮削工具（另一个应用用户）创建的 `700` 文件；
++- 只改 `profile_path`，其余字段从 `person/getEditDetail` 原样回写，不会覆盖简介等信息；
++- 跑完后飞牛影视本体会显示演员头像，桥接直接从 `person.profile` 取到，无需改代码或调权限；
++- 支持 `-limit N`、`-only <person_guid>` 小范围试跑。
++
++## 排查
++
++服务端有一组**仅限本机访问**（`127.0.0.1`）的诊断端点，客户端出现异常时先看这里：
++
++| 端点 | 用途 |
++|---|---|
++| `GET /debug/requests` | 最近的 API 请求（方法/路径/状态/耗时，api_key 已打码） |
++| `GET /debug/person?guid=<person_guid>[&item=<条目guid>]` | 人物页：`person/item/list` 在各 job / 各 page_size 下的原始返回与错误码 |
++| `GET /debug/library` | 库 category、条目 type 分布、genres 可读性 |
++| `GET /debug/genres` | 类型字典原始响应 |
++| `GET /debug/search?q=` | 搜索链路（本机 admin 搜索 + 库内标题搜索） |
++| `GET /debug/genre-filter?parent=&genre=` | `item/list` 服务端 genres 过滤 |
++
++在 NAS 本机执行即可，例如：
++
++```bash
++curl -s 'http://127.0.0.1:8096/debug/requests' | tail -20
++curl -s 'http://127.0.0.1:8096/debug/person?guid=<人物guid>'
++```
++
++## 已知限制
++
++- **不转码**（见文首说明）。
++- 上游契约基于**飞牛影视 0.9.8 / mediasrv 0.8.42**，飞牛影视升级后接口可能变化。
++- 仅提供 **x86_64** 包（静态编译）。
++- 后台配置以**明文**保存飞牛密码（上游设计如此），请勿把 8096 暴露到公网。
++- 媒体端点默认要求有效 token；如果客户端无法登录，可临时设 `ALLOW_ANON=1` 排障，但不要长期开启。
++- Other/AV 类库的条目在 Emby 里是 `Video` 类型：人物页会把它们放进「电影」分区，
++  剧集/单集分区不会重复出现。
++
++---
++
++## 许可
++
++遵循上游 **GPL-3.0**，保留 `LICENSE`。
+diff --git a/fpk/fnos-emby-bridge/cmd/config_callback b/fpk/fnos-emby-bridge/cmd/config_callback
+index 7e65529..72aae45 100755
+--- a/fpk/fnos-emby-bridge/cmd/config_callback
++++ b/fpk/fnos-emby-bridge/cmd/config_callback
+@@ -6,6 +6,11 @@
+ set -u
+ 
+ ETC_DIR="${TRIM_PKGETC:-${TRIM_PKGVAR}}"
++# 安装向导 wizard_config_dir 选择的配置存放目录记在默认配置目录的 config-dir 文件里。
++if [ -r "${ETC_DIR}/config-dir" ]; then
++    _cfg_dir="$(head -n 1 "${ETC_DIR}/config-dir" 2>/dev/null | tr -d '\r')"
++    [ -n "${_cfg_dir}" ] && ETC_DIR="${_cfg_dir}"
++fi
+ VAR_DIR="${TRIM_PKGVAR:-${ETC_DIR}}"
+ ENV_FILE="${ETC_DIR}/bridge.env"
+ mkdir -p "${ETC_DIR}" 2>/dev/null
+@@ -46,12 +51,13 @@ v="$(pick fnos_user FNOS_USER wizard_fnos_user wizard_FNOS_USER)" && set_kv FNOS
+ v="$(pick fnos_pass FNOS_PASS wizard_fnos_pass wizard_FNOS_PASS)" && set_kv FNOS_PASS "${v}"
+ v="$(pick admin_user ADMIN_USER wizard_admin_user wizard_ADMIN_USER)" && set_kv ADMIN_USER "${v}"
+ v="$(pick admin_pass ADMIN_PASS wizard_admin_pass wizard_ADMIN_PASS)" && set_kv ADMIN_PASS "${v}"
++v="$(pick cloud_302 CLOUD_302 wizard_cloud_302 wizard_CLOUD_302)" && set_kv CLOUD_302 "${v}"
+ v="$(pick port PORT wizard_port wizard_PORT)" && set_kv PORT "${v}"
+ 
+ # 原子写回
+ tmp="${ENV_FILE}.tmp"
+ : > "${tmp}"
+-for k in PORT ADMIN_USER ADMIN_PASS FNOS_BASE FNOS_USER FNOS_PASS HOST AUDIO_TRACK_HINT; do
++for k in PORT ADMIN_USER ADMIN_PASS FNOS_BASE FNOS_USER FNOS_PASS HOST AUDIO_TRACK_HINT CLOUD_302 BRIDGE_DEBUG_LOG; do
+     [ -n "${CUR[$k]:-}" ] && printf '%s=%s\n' "${k}" "${CUR[$k]}" >> "${tmp}"
+ done
+ mv -f "${tmp}" "${ENV_FILE}"
+diff --git a/fpk/fnos-emby-bridge/cmd/install_callback b/fpk/fnos-emby-bridge/cmd/install_callback
+index 717f880..1acfafd 100755
+--- a/fpk/fnos-emby-bridge/cmd/install_callback
++++ b/fpk/fnos-emby-bridge/cmd/install_callback
+@@ -1,7 +1,70 @@
+ #!/bin/bash
+-# 安装后：建立配置目录（TRIM_PKGETC）与运行数据目录（TRIM_PKGVAR）。
+-# 不启动服务（由应用中心/用户操作触发 start）。
++# 安装后：建立配置目录（默认 TRIM_PKGETC，也可由安装向导 wizard_config_dir 指定）
++# 与运行数据目录（TRIM_PKGVAR）。不启动服务（由应用中心/用户操作触发 start）。
+ set -u
+-mkdir -p "${TRIM_PKGETC}" "${TRIM_PKGVAR}" 2>/dev/null
+-chmod 700 "${TRIM_PKGETC}" "${TRIM_PKGVAR}" 2>/dev/null
++
++DEFAULT_ETC="${TRIM_PKGETC:-${TRIM_PKGVAR}}"
++ETC_DIR="${DEFAULT_ETC}"
++CHOSEN="${wizard_config_dir:-}"
++
++if [ -n "${CHOSEN}" ]; then
++    case "${CHOSEN}" in
++        /*) ;;
++        *) echo "配置存放目录必须是绝对路径：${CHOSEN}" > "${TRIM_TEMP_LOGFILE:-/dev/stderr}"; exit 1 ;;
++    esac
++    while [ "${CHOSEN}" != "/" ] && [ "${CHOSEN%/}" != "${CHOSEN}" ]; do CHOSEN="${CHOSEN%/}"; done
++    case "${CHOSEN}" in
++        /|..|../*|*/../*|*/..) echo "配置存放目录不合法：${CHOSEN}" > "${TRIM_TEMP_LOGFILE:-/dev/stderr}"; exit 1 ;;
++    esac
++    if [ ! -d "${CHOSEN}" ]; then
++        mkdir -p "${CHOSEN}" 2>/dev/null || { echo "无法创建配置存放目录：${CHOSEN}" > "${TRIM_TEMP_LOGFILE:-/dev/stderr}"; exit 1; }
++        chmod 700 "${CHOSEN}" 2>/dev/null
++    fi
++    ETC_DIR="${CHOSEN}"
++    mkdir -p "${DEFAULT_ETC}" 2>/dev/null
++    printf '%s\n' "${CHOSEN}" > "${DEFAULT_ETC}/config-dir"
++    chmod 600 "${DEFAULT_ETC}/config-dir" 2>/dev/null
++elif [ -r "${DEFAULT_ETC}/config-dir" ]; then
++    _cfg_dir="$(head -n 1 "${DEFAULT_ETC}/config-dir" 2>/dev/null | tr -d '\r')"
++    [ -n "${_cfg_dir}" ] && ETC_DIR="${_cfg_dir}"
++fi
++
++mkdir -p "${ETC_DIR}" "${TRIM_PKGVAR}" 2>/dev/null
++chmod 700 "${ETC_DIR}" "${TRIM_PKGVAR}" 2>/dev/null
++
++# 安装向导填写的飞牛连接信息 / 后台账号写入 ${ETC_DIR}/bridge.env
++ENV_FILE="${ETC_DIR}/bridge.env"
++
++pick() {
++    for n in "$@"; do
++        v="${!n:-}"
++        if [ -n "${v}" ]; then printf '%s' "${v}"; return 0; fi
++    done
++    return 1
++}
++
++declare -A CUR=()
++if [ -r "${ENV_FILE}" ]; then
++    while IFS= read -r line; do
++        case "${line}" in ''|'#'*) continue ;; esac
++        CUR["${line%%=*}"]="${line#*=}"
++    done < "${ENV_FILE}"
++fi
++
++set_kv() { [ -n "${2:-}" ] && CUR["$1"]="$2"; return 0; }
++
++v="$(pick fnos_base FNOS_BASE wizard_fnos_base wizard_FNOS_BASE)" && set_kv FNOS_BASE "${v}"
++v="$(pick fnos_user FNOS_USER wizard_fnos_user wizard_FNOS_USER)" && set_kv FNOS_USER "${v}"
++v="$(pick fnos_pass FNOS_PASS wizard_fnos_pass wizard_FNOS_PASS)" && set_kv FNOS_PASS "${v}"
++v="$(pick admin_user ADMIN_USER wizard_admin_user wizard_ADMIN_USER)" && set_kv ADMIN_USER "${v}"
++v="$(pick admin_pass ADMIN_PASS wizard_admin_pass wizard_ADMIN_PASS)" && set_kv ADMIN_PASS "${v}"
++v="$(pick cloud_302 CLOUD_302 wizard_cloud_302 wizard_CLOUD_302)" && set_kv CLOUD_302 "${v}"
++
++tmp="${ENV_FILE}.tmp"
++: > "${tmp}"
++for k in PORT ADMIN_USER ADMIN_PASS FNOS_BASE FNOS_USER FNOS_PASS HOST AUDIO_TRACK_HINT CLOUD_302 BRIDGE_DEBUG_LOG; do
++    [ -n "${CUR[$k]:-}" ] && printf '%s=%s\n' "${k}" "${CUR[$k]}" >> "${tmp}"
++done
++mv -f "${tmp}" "${ENV_FILE}"
++chmod 600 "${ENV_FILE}" 2>/dev/null
+ exit 0
+diff --git a/fpk/fnos-emby-bridge/cmd/install_init b/fpk/fnos-emby-bridge/cmd/install_init
+index a84afce..c53f46d 100755
+--- a/fpk/fnos-emby-bridge/cmd/install_init
++++ b/fpk/fnos-emby-bridge/cmd/install_init
+@@ -1,4 +1,15 @@
+ #!/bin/bash
+-# 安装前：仅做前置检查，不改动系统。
++# 安装前：校验安装向导里的配置存放目录（若填写），并做前置检查。
+ set -u
++CFG="${wizard_config_dir:-}"
++if [ -n "${CFG}" ]; then
++    case "${CFG}" in
++        /*) ;;
++        *) echo "配置存放目录必须是绝对路径：${CFG}" > "${TRIM_TEMP_LOGFILE:-/dev/stderr}"; exit 1 ;;
++    esac
++    while [ "${CFG}" != "/" ] && [ "${CFG%/}" != "${CFG}" ]; do CFG="${CFG%/}"; done
++    case "${CFG}" in
++        /|..|../*|*/../*|*/..) echo "配置存放目录不合法：${CFG}" > "${TRIM_TEMP_LOGFILE:-/dev/stderr}"; exit 1 ;;
++    esac
++fi
+ exit 0
+diff --git a/fpk/fnos-emby-bridge/cmd/main b/fpk/fnos-emby-bridge/cmd/main
+index b678743..9869030 100755
+--- a/fpk/fnos-emby-bridge/cmd/main
++++ b/fpk/fnos-emby-bridge/cmd/main
+@@ -13,6 +13,11 @@ APPNAME="fnos-emby-bridge"
+ APP_BIN="${TRIM_APPDEST}/server/${APPNAME}"
+ 
+ ETC_DIR="${TRIM_PKGETC:-${TRIM_PKGVAR}}"
++# 安装向导 wizard_config_dir 选择的配置存放目录记在默认配置目录的 config-dir 文件里。
++if [ -r "${ETC_DIR}/config-dir" ]; then
++    _cfg_dir="$(head -n 1 "${ETC_DIR}/config-dir" 2>/dev/null | tr -d '\r')"
++    [ -n "${_cfg_dir}" ] && ETC_DIR="${_cfg_dir}"
++fi
+ VAR_DIR="${TRIM_PKGVAR:-${TRIM_APPDEST}}"
+ HOME_DIR="${TRIM_PKGHOME:-${VAR_DIR}}"
+ 
+@@ -63,7 +68,7 @@ load_env() {
+         key="${line%%=*}"
+         val="${line#*=}"
+         case "${key}" in
+-            PORT|ADMIN_USER|ADMIN_PASS|FNOS_BASE|FNOS_USER|FNOS_PASS|HOST|AUDIO_TRACK_HINT)
++            PORT|ADMIN_USER|ADMIN_PASS|FNOS_BASE|FNOS_USER|FNOS_PASS|HOST|AUDIO_TRACK_HINT|CLOUD_302|BRIDGE_DEBUG_LOG)
+                 export "${key}=${val}" ;;
+         esac
+     done < "${ENV_FILE}"
+diff --git a/fpk/fnos-emby-bridge/cmd/uninstall_callback b/fpk/fnos-emby-bridge/cmd/uninstall_callback
+index b98e9b0..59c2d0c 100755
+--- a/fpk/fnos-emby-bridge/cmd/uninstall_callback
++++ b/fpk/fnos-emby-bridge/cmd/uninstall_callback
+@@ -4,6 +4,11 @@
+ set -u
+ 
+ ETC_DIR="${TRIM_PKGETC:-${TRIM_PKGVAR}}"
++# 安装向导 wizard_config_dir 选择的配置存放目录记在默认配置目录的 config-dir 文件里。
++if [ -r "${ETC_DIR}/config-dir" ]; then
++    _cfg_dir="$(head -n 1 "${ETC_DIR}/config-dir" 2>/dev/null | tr -d '\r')"
++    [ -n "${_cfg_dir}" ] && ETC_DIR="${_cfg_dir}"
++fi
+ VAR_DIR="${TRIM_PKGVAR:-${ETC_DIR}}"
+ 
+ keep="${keep_data:-${KEEP_DATA:-true}}"
+diff --git a/fpk/fnos-emby-bridge/cmd/upgrade_callback b/fpk/fnos-emby-bridge/cmd/upgrade_callback
+index c613f24..b52a4f6 100755
+--- a/fpk/fnos-emby-bridge/cmd/upgrade_callback
++++ b/fpk/fnos-emby-bridge/cmd/upgrade_callback
+@@ -4,6 +4,11 @@
+ set -u
+ 
+ ETC_DIR="${TRIM_PKGETC:-${TRIM_PKGVAR}}"
++# 安装向导 wizard_config_dir 选择的配置存放目录记在默认配置目录的 config-dir 文件里。
++if [ -r "${ETC_DIR}/config-dir" ]; then
++    _cfg_dir="$(head -n 1 "${ETC_DIR}/config-dir" 2>/dev/null | tr -d '\r')"
++    [ -n "${_cfg_dir}" ] && ETC_DIR="${_cfg_dir}"
++fi
+ VAR_DIR="${TRIM_PKGVAR:-${ETC_DIR}}"
+ 
+ mkdir -p "${ETC_DIR}" "${VAR_DIR}" 2>/dev/null
+diff --git a/fpk/fnos-emby-bridge/cmd/upgrade_init b/fpk/fnos-emby-bridge/cmd/upgrade_init
+index d8ca5b1..146ec7c 100755
+--- a/fpk/fnos-emby-bridge/cmd/upgrade_init
++++ b/fpk/fnos-emby-bridge/cmd/upgrade_init
+@@ -1,8 +1,13 @@
+ #!/bin/bash
+ # 升级前：备份现有配置，保证可回滚。
+ set -u
+-VAR_DIR="${TRIM_PKGVAR}"
+-ENV_FILE="${VAR_DIR}/bridge.env"
++DEFAULT_ETC="${TRIM_PKGETC:-${TRIM_PKGVAR}}"
++ETC_DIR="${DEFAULT_ETC}"
++if [ -r "${DEFAULT_ETC}/config-dir" ]; then
++    _cfg_dir="$(head -n 1 "${DEFAULT_ETC}/config-dir" 2>/dev/null | tr -d '\r')"
++    [ -n "${_cfg_dir}" ] && ETC_DIR="${_cfg_dir}"
++fi
++ENV_FILE="${ETC_DIR}/bridge.env"
+ if [ -r "${ENV_FILE}" ]; then
+     cp -f "${ENV_FILE}" "${ENV_FILE}.bak" 2>/dev/null
+ fi
+diff --git a/fpk/fnos-emby-bridge/manifest b/fpk/fnos-emby-bridge/manifest
+index 4a7f111..f1bb2b5 100644
+--- a/fpk/fnos-emby-bridge/manifest
++++ b/fpk/fnos-emby-bridge/manifest
+@@ -1,5 +1,5 @@
+ appname               = fnos-emby-bridge
+-version               = 1.2.2
++version               = 1.2.9
+ display_name          = Emby Bridge
+ desc                  = 把飞牛影视（fnOS）媒体库以 Emby 协议暴露出来，供 Infuse、VidHub、Yamby、小幻影视、爆米花等第三方客户端直接连接与播放。社区维护版，已修复一批客户端兼容问题。不做转码，播放取决于客户端解码能力。
+ platform              = x86
+@@ -11,4 +11,4 @@ desktop_uidir         = ui
+ desktop_applaunchname = fnos-emby-bridge.Application
+ service_port          = 8096
+ ctl_stop              = true
+-changelog             = 1.2.2：应用正式更名为 Emby Bridge，应用 ID 与配置保持不变。
++changelog             = 1.2.9：FPK 安装向导 5 步引导，每步有说明；新增 115 客户端直连（302）模式选项并解释。
+diff --git a/fpk/fnos-emby-bridge/wizard/config b/fpk/fnos-emby-bridge/wizard/config
+index d10f253..81d8923 100644
+--- a/fpk/fnos-emby-bridge/wizard/config
++++ b/fpk/fnos-emby-bridge/wizard/config
+@@ -2,6 +2,10 @@
+   {
+     "stepTitle": "修改连接配置",
+     "items": [
++      {
++        "type": "tips",
++        "helpText": "只填需要修改的项目；留空将保持当前配置不变。保存后桥接服务会自动重启。"
++      },
+       {
+         "type": "text",
+         "field": "fnos_base",
+@@ -30,6 +34,10 @@
+   {
+     "stepTitle": "修改桥接后台账号（仅用于登录桥接后台，与飞牛影视账号无关）",
+     "items": [
++      {
++        "type": "tips",
++        "helpText": "这是桥接管理页面 http://<NAS_IP>:8096/admin 的登录账号，与飞牛影视账号无关；留空则保持当前值。"
++      },
+       {
+         "type": "text",
+         "field": "admin_user",
+@@ -53,5 +61,34 @@
+         ]
+       }
+     ]
++  },
++  {
++    "stepTitle": "115 客户端直连（302）模式",
++    "items": [
++      {
++        "type": "tips",
++        "helpText": "启用（推荐）：桥接返回 302，播放器直接向 115 拉流，远程播放不占 NAS 上行。\n不启用：走 NAS 代理（最稳），远程视频经过 NAS 上行。\n如果播放出现 403「115 pmt 3-2」，请改回不启用。仅对 115 网盘生效。"
++      },
++      {
++        "type": "select",
++        "field": "wizard_cloud_302",
++        "label": "115 客户端直连（302）模式",
++        "initValue": "",
++        "options": [
++          {
++            "label": "保持不变（默认）",
++            "value": ""
++          },
++          {
++            "label": "启用（推荐）",
++            "value": "1"
++          },
++          {
++            "label": "不启用（使用 NAS 代理）",
++            "value": "0"
++          }
++        ]
++      }
++    ]
+   }
+ ]
+diff --git a/fpk/fnos-emby-bridge/wizard/install b/fpk/fnos-emby-bridge/wizard/install
+index d7122bb..ecabf92 100644
+--- a/fpk/fnos-emby-bridge/wizard/install
++++ b/fpk/fnos-emby-bridge/wizard/install
+@@ -1,11 +1,36 @@
+ [
+   {
+-    "stepTitle": "连接飞牛影视",
++    "stepTitle": "第 1 步｜配置存放位置（可留空用默认）",
+     "items": [
++      {
++        "type": "tips",
++        "helpText": "配置存放位置用于保存 bridge.env、admin.pass 和 bridge-config.json。\n推荐：留空，使用飞牛默认应用配置目录（TRIM_PKGETC，由飞牛自动管理）。\n只有想把配置放到指定数据卷时，才填写 NAS 上的绝对路径（如 /vol1/data/fnos-emby-bridge），安装时会自动创建。"
++      },
++      {
++        "type": "text",
++        "field": "wizard_config_dir",
++        "label": "配置存放目录（绝对路径；留空 = 使用飞牛默认目录）",
++        "initValue": "",
++        "rules": [
++          {
++            "pattern": "^$|^/.*",
++            "message": "需要是绝对路径（以 / 开头），或留空使用默认"
++          }
++        ]
++      }
++    ]
++  },
++  {
++    "stepTitle": "第 2 步｜连接飞牛影视（必填）",
++    "items": [
++      {
++        "type": "tips",
++        "helpText": "填写本机飞牛影视服务的地址和飞牛影视账号密码。\n地址示例：http://192.168.1.10:8005（请换成你 NAS 的局域网 IP，不能用 127.0.0.1）。\n端口通常是 8005；地址末尾不要带 /web 等路径。"
++      },
+       {
+         "type": "text",
+         "field": "fnos_base",
+-        "label": "飞牛影视地址（形如 http://192.168.1.10:8005，必须用局域网 IP，不能用 127.0.0.1）",
++        "label": "飞牛影视地址（形如 http://192.168.1.10:8005）",
+         "rules": [
+           {
+             "required": true,
+@@ -42,12 +67,17 @@
+     ]
+   },
+   {
+-    "stepTitle": "设置桥接后台账号（仅用于登录桥接后台，与飞牛影视账号无关）",
++    "stepTitle": "第 3 步｜设置桥接后台账号（必填，可自拟）",
+     "items": [
++      {
++        "type": "tips",
++        "helpText": "桥接后台账号只用于登录桥接自己的管理页面 http://<NAS_IP>:8096/admin，和飞牛影视账号无关。\n请自行设置一个独立的后台账号和密码（密码至少 6 位）；不要把飞牛影视密码填到这里。"
++      },
+       {
+         "type": "text",
+         "field": "admin_user",
+-        "label": "后台管理账号（自行设定，例如 admin）",
++        "label": "桥接后台账号（自行设定，例如 admin）",
++        "initValue": "admin",
+         "rules": [
+           {
+             "required": true,
+@@ -62,7 +92,7 @@
+       {
+         "type": "password",
+         "field": "admin_pass",
+-        "label": "后台管理密码（自行设定，至少 6 位）",
++        "label": "桥接后台密码（自行设定，至少 6 位）",
+         "rules": [
+           {
+             "required": true,
+@@ -75,5 +105,39 @@
+         ]
+       }
+     ]
++  },
++  {
++    "stepTitle": "第 4 步｜115 客户端直连（302）模式",
++    "items": [
++      {
++        "type": "tips",
++        "helpText": "这是本次最重要的选项（默认推荐启用）。\n• 启用（推荐）：桥接返回 302 给播放器，播放器直接向 115 拉流。远程播放不占 NAS 上行，起播更快；仅对 115 网盘生效。\n• 不启用：走 NAS 代理模式（最稳），但远程播放的视频流量会经过 NAS 上行。\n• 如果播放出现 403「115 pmt 3-2」错误，请改回不启用（或稍后在配置目录删除 cloud-302）。两种模式安装后都能修改。"
++      },
++      {
++        "type": "radio",
++        "field": "wizard_cloud_302",
++        "label": "是否启用 115 客户端直连（302）模式？",
++        "initValue": "1",
++        "options": [
++          {
++            "label": "启用（推荐）",
++            "value": "1"
++          },
++          {
++            "label": "不启用（使用 NAS 代理）",
++            "value": "0"
++          }
++        ]
++      }
++    ]
++  },
++  {
++    "stepTitle": "第 5 步｜确认安装",
++    "items": [
++      {
++        "type": "tips",
++        "helpText": "点击安装后将保存以上配置。安装完成后：\n1) 浏览器打开桥接后台 http://<NAS_IP>:8096/admin，用第 3 步设置的桥接后台账号登录。\n2) 小幻影视（或其他 Emby 客户端）添加 Emby 服务器：地址 http://<NAS_IP>:8096，账号密码用飞牛影视账号（不是桥接后台账号）。\n3) 之后要改选项：应用中心 → Emby Bridge → 配置，或编辑配置目录下的 bridge.env。"
++      }
++    ]
+   }
+ ]
+diff --git a/internal/emby/bridge_test.go b/internal/emby/bridge_test.go
+index c17baba..9382a32 100644
+--- a/internal/emby/bridge_test.go
++++ b/internal/emby/bridge_test.go
+@@ -1045,6 +1045,130 @@ func parseTestRange(rangeHdr string, total int64) (int64, int64) {
+ 	return start, end
+ }
+ 
++// 网盘直链的 stream 响应必须被缓存：mpv 起播会连发多个 Range 请求，
++// 若每个请求都重新向飞牛要直链，115 等网盘会把短时间内的多次取链当成
++// 并发下载而返回 403（见 fntv-electron 的 GetStreamCached）。
++func TestStreamResponseCachedAcrossRangeRequests(t *testing.T) {
++	cdnMux := http.NewServeMux()
++	cdnMux.HandleFunc("GET /mock-cdn/a.mp4", func(w http.ResponseWriter, r *http.Request) {
++		buf := make([]byte, 4096)
++		for i := range buf {
++			buf[i] = byte(i % 256)
++		}
++		start, end := parseTestRange(r.Header.Get("Range"), int64(len(buf)))
++		w.Header().Set("Content-Type", "video/mp4")
++		w.Header().Set("Content-Range", fmt.Sprintf("bytes %d-%d/%d", start, end, len(buf)))
++		w.Header().Set("Content-Length", fmt.Sprint(end-start+1))
++		w.WriteHeader(http.StatusPartialContent)
++		_, _ = w.Write(buf[start : end+1])
++	})
++	cdnSrv := httptest.NewServer(cdnMux)
++	defer cdnSrv.Close()
++
++	fnMux := mock.NewHandler(true, cdnSrv.URL)
++	var streamCalls int64
++	fnSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
++		if r.Method == http.MethodPost && r.URL.Path == "/v/api/v1/stream" {
++			atomic.AddInt64(&streamCalls, 1)
++		}
++		fnMux.ServeHTTP(w, r)
++	}))
++	defer fnSrv.Close()
++
++	client := fn.NewClient(fnSrv.URL)
++	_ = client.Login(t.Context(), "u", fn.SHA256Hex("p"))
++	h := emby.NewHandler(client, "fnos-test", "127.0.0.1:8096")
++	h.AllowAnonymous = true
++	bridge := httptest.NewServer(h.Routes())
++	defer bridge.Close()
++
++	for i := 0; i < 3; i++ {
++		req, _ := http.NewRequest("GET", bridge.URL+"/Videos/fv_001/Stream?api_key=k", nil)
++		req.Header.Set("Range", fmt.Sprintf("bytes=%d-%d", i*100, i*100+99))
++		resp, err := http.DefaultClient.Do(req)
++		if err != nil {
++			t.Fatalf("request %d: %v", i, err)
++		}
++		body, _ := io.ReadAll(resp.Body)
++		resp.Body.Close()
++		if resp.StatusCode != http.StatusPartialContent {
++			t.Fatalf("request %d status=%d", i, resp.StatusCode)
++		}
++		if len(body) != 100 {
++			t.Fatalf("request %d got %d bytes", i, len(body))
++		}
++	}
++	if got := atomic.LoadInt64(&streamCalls); got != 1 {
++		t.Fatalf("stream API called %d times for 3 Range requests; want 1 (cached)", got)
++	}
++}
++
++// 夸克分块代理每次最多回 10MiB（对齐 fntv-electron serveMPVRangeSimple）：
++// 客户端请求 0- 时只返回第一段，拿完后由客户端继续请求下一段。
++func TestChunkedResponseCappedAt10MiB(t *testing.T) {
++	const total = 12*1024*1024 + 123
++	data := make([]byte, total)
++	for i := range data {
++		data[i] = byte(i)
++	}
++	cdnMux := http.NewServeMux()
++	cdnMux.HandleFunc("GET /mock-cdn/a.mp4", func(w http.ResponseWriter, r *http.Request) {
++		start, end := parseTestRange(r.Header.Get("Range"), int64(len(data)))
++		w.Header().Set("Content-Type", "video/mp4")
++		w.Header().Set("Content-Range", fmt.Sprintf("bytes %d-%d/%d", start, end, len(data)))
++		w.Header().Set("Content-Length", fmt.Sprint(end-start+1))
++		w.WriteHeader(http.StatusPartialContent)
++		_, _ = w.Write(data[start : end+1])
++	})
++	cdnSrv := httptest.NewServer(cdnMux)
++	defer cdnSrv.Close()
++
++	fnSrv := httptest.NewServer(mock.NewHandler(true, cdnSrv.URL))
++	defer fnSrv.Close()
++
++	client := fn.NewClient(fnSrv.URL)
++	_ = client.Login(t.Context(), "u", fn.SHA256Hex("p"))
++	h := emby.NewHandler(client, "fnos-test", "127.0.0.1:8096")
++	h.AllowAnonymous = true
++	bridge := httptest.NewServer(h.Routes())
++	defer bridge.Close()
++
++	// 第一次：开放 Range 只回 10MiB
++	req, _ := http.NewRequest("GET", bridge.URL+"/Videos/fv_001/Stream?api_key=k", nil)
++	req.Header.Set("Range", "bytes=0-")
++	resp, err := http.DefaultClient.Do(req)
++	if err != nil {
++		t.Fatalf("first request: %v", err)
++	}
++	body, _ := io.ReadAll(resp.Body)
++	resp.Body.Close()
++	if resp.StatusCode != http.StatusPartialContent {
++		t.Fatalf("first status=%d", resp.StatusCode)
++	}
++	if len(body) != 10*1024*1024 {
++		t.Fatalf("first response len=%d want=%d", len(body), 10*1024*1024)
++	}
++	if got, want := resp.Header.Get("Content-Range"), fmt.Sprintf("bytes 0-%d/%d", 10*1024*1024-1, total); got != want {
++		t.Fatalf("first Content-Range=%q want=%q", got, want)
++	}
++
++	// 第二次：从 10MiB 处继续，拿到剩余部分
++	req2, _ := http.NewRequest("GET", bridge.URL+"/Videos/fv_001/Stream?api_key=k", nil)
++	req2.Header.Set("Range", fmt.Sprintf("bytes=%d-", 10*1024*1024))
++	resp2, err := http.DefaultClient.Do(req2)
++	if err != nil {
++		t.Fatalf("second request: %v", err)
++	}
++	body2, _ := io.ReadAll(resp2.Body)
++	resp2.Body.Close()
++	if resp2.StatusCode != http.StatusPartialContent {
++		t.Fatalf("second status=%d", resp2.StatusCode)
++	}
++	if want := total - 10*1024*1024; len(body2) != want {
++		t.Fatalf("second response len=%d want=%d", len(body2), want)
++	}
++}
++
+ // --- helpers ---
+ 
+ func getJSON(t *testing.T, url string) []byte {
+diff --git a/internal/emby/cache.go b/internal/emby/cache.go
+index 0c80fdc..08a8738 100644
+--- a/internal/emby/cache.go
++++ b/internal/emby/cache.go
+@@ -84,3 +84,11 @@ func (c *ttlCache) Clear() {
+ 	c.items = map[string]cacheItem{}
+ 	c.mu.Unlock()
+ }
++
++// Has 报告 key 是否有未过期的缓存值（仅用于诊断日志）。
++func (c *ttlCache) Has(key string) bool {
++	c.mu.Lock()
++	defer c.mu.Unlock()
++	it, ok := c.items[key]
++	return ok && time.Now().Before(it.expires)
++}
+diff --git a/internal/emby/cloudDirect.go b/internal/emby/cloudDirect.go
+index 43239d3..84768e6 100644
+--- a/internal/emby/cloudDirect.go
++++ b/internal/emby/cloudDirect.go
+@@ -8,6 +8,7 @@ import (
+ 	"strconv"
+ 	"strings"
+ 	"sync"
++	"time"
+ 
+ 	"fnos-emby-bridge/internal/fn"
+ )
+@@ -87,6 +88,7 @@ func probeFileSize(ctx context.Context, client *http.Client, url string, headers
+ // serveCloudDirect 处理云盘直链请求：按 cloud_type 选择 115 限速 / 夸克分块 / 透明代理。
+ func (h *Handler) serveCloudDirect(w http.ResponseWriter, r *http.Request, direct *fn.DirectLinkInfo) {
+ 	client := h.cloudClient()
++	streamDebugf("cloudDirect cloud=%d host=%s range=%q", direct.CloudType, urlHostOnly(direct.URL), r.Header.Get("Range"))
+ 
+ 	// 拼装上游请求头：cookie + UA（来自飞牛 stream 响应 header，非写死 trim_player）
+ 	upHeaders := map[string]string{}
+@@ -112,8 +114,10 @@ func (h *Handler) serveCloudDirect(w http.ResponseWriter, r *http.Request, direc
+ 	h.serveTransparent(w, r, direct, client, upHeaders)
+ }
+ 
+-// serveChunked 夸克网盘"边下边播"：按 10MiB 固定分块请求上游，串行回写。
+-// 复刻 fntv-electron cloud.go serveMPVRangeSimple。
++// serveChunked 夸克网盘"边下边播"：每个客户端 Range 请求最多向上游取 10MiB。
++// 复刻 fntv-electron cloud.go serveMPVRangeSimple：一次只回一小段，mpv 拿完
++// 再请求下一段，直链不会被一整部电影长时间占用（长连接在直链过期/风控时会
++// 中途断流）。客户端明确要求更小的区间时按客户端区间返回。
+ func (h *Handler) serveChunked(w http.ResponseWriter, r *http.Request, direct *fn.DirectLinkInfo, client *http.Client, upHeaders map[string]string) {
+ 	// 1) 探测总大小（先查缓存）；探测失败（上游不给 206，常见于风控）退化为透明透传
+ 	size := cachedFileSize(direct.URL)
+@@ -127,44 +131,26 @@ func (h *Handler) serveChunked(w http.ResponseWriter, r *http.Request, direct *f
+ 		storeFileSize(direct.URL, size)
+ 	}
+ 
+-	// 2) 解析客户端 Range
++	// 2) 解析客户端 Range，并把单次响应限制在 10MiB 内
+ 	start, end, ok := parseClientRange(r.Header.Get("Range"), size)
+ 	if !ok || start >= size {
+ 		w.Header().Set("Content-Range", fmt.Sprintf("bytes */%d", size))
+ 		w.WriteHeader(http.StatusRequestedRangeNotSatisfiable)
+ 		return
+ 	}
+-
+-	// 3) 客户端请求的分块内，串行取上游 10MiB 子块并流式回写
+-	w.Header().Set("Content-Type", "application/octet-stream")
+-	w.Header().Set("Accept-Ranges", "bytes")
+-	w.Header().Set("Content-Range", fmt.Sprintf("bytes %d-%d/%d", start, end, size))
+-	w.Header().Set("Content-Length", strconv.FormatInt(end-start+1, 10))
+-	w.Header().Set("Access-Control-Allow-Origin", "*")
+-	w.WriteHeader(http.StatusPartialContent)
+-	if f, ok := w.(http.Flusher); ok {
+-		f.Flush()
++	if maxEnd := start + chunkSize - 1; end > maxEnd {
++		end = maxEnd
+ 	}
+-
+-	// 串行搬运 [start, end]，每次上游请求 10MiB
+-	for off := start; off <= end; {
+-		chunkEnd := off + chunkSize - 1
+-		if chunkEnd > end {
+-			chunkEnd = end
+-		}
+-		if !h.serveChunk(w, r, direct, client, upHeaders, off, chunkEnd) {
+-			return
+-		}
+-		off = chunkEnd + 1
++	if end >= size {
++		end = size - 1
+ 	}
+-}
+ 
+-// serveChunk 取上游 [start,end] 一段，流式写到 w。客户端断开时返回 false 终止。
+-func (h *Handler) serveChunk(w http.ResponseWriter, r *http.Request, direct *fn.DirectLinkInfo, client *http.Client, upHeaders map[string]string, start, end int64) bool {
++	// 3) 只向上游请求这一小段；拿到上游状态后再写客户端响应头，
++	//    避免上游 403 时已经先写了 206 头、错误信息混进媒体流。
+ 	req, err := http.NewRequestWithContext(r.Context(), http.MethodGet, direct.URL, nil)
+ 	if err != nil {
+ 		http.Error(w, err.Error(), http.StatusBadGateway)
+-		return false
++		return
+ 	}
+ 	for k, v := range upHeaders {
+ 		req.Header.Set(k, v)
+@@ -173,95 +159,157 @@ func (h *Handler) serveChunk(w http.ResponseWriter, r *http.Request, direct *fn.
+ 
+ 	resp, err := client.Do(req)
+ 	if err != nil {
+-		// 客户端断开（context canceled）或上游瞬断
+ 		if r.Context().Err() != nil {
+-			return false
++			return // 客户端断开
+ 		}
+ 		http.Error(w, "upstream error: "+err.Error(), http.StatusBadGateway)
+-		return false
++		return
+ 	}
+ 	defer resp.Body.Close()
+ 
+-	// 200（忽略 Range）时按请求偏移裁剪：先丢 start 字节，再只拷贝需要长度
+ 	switch resp.StatusCode {
+ 	case http.StatusPartialContent:
++		ct := resp.Header.Get("Content-Type")
++		if ct == "" {
++			ct = "application/octet-stream"
++		}
++		w.Header().Set("Content-Type", ct)
++		w.Header().Set("Accept-Ranges", "bytes")
++		w.Header().Set("Content-Range", fmt.Sprintf("bytes %d-%d/%d", start, end, size))
++		w.Header().Set("Content-Length", strconv.FormatInt(end-start+1, 10))
++		w.Header().Set("Access-Control-Allow-Origin", "*")
++		w.WriteHeader(http.StatusPartialContent)
++		_, _ = io.Copy(w, resp.Body)
+ 	case http.StatusOK:
+-	default:
+-		http.Error(w, fmt.Sprintf("upstream status %d", resp.StatusCode), http.StatusBadGateway)
+-		return false
+-	}
+-
+-	if f, ok := w.(http.Flusher); ok {
+-		f.Flush()
+-	}
+-	if resp.StatusCode == http.StatusOK {
+-		// 上游无视 Range 返回全量：丢弃 [0, start) 后只写 want 字节
+-		if _, err = io.CopyN(io.Discard, resp.Body, start); err != nil {
+-			return false
++		// 上游无视 Range 返回全量：丢弃 [0, start) 后只写请求区间
++		w.Header().Set("Content-Type", "application/octet-stream")
++		w.Header().Set("Accept-Ranges", "bytes")
++		w.Header().Set("Content-Range", fmt.Sprintf("bytes %d-%d/%d", start, end, size))
++		w.Header().Set("Content-Length", strconv.FormatInt(end-start+1, 10))
++		w.Header().Set("Access-Control-Allow-Origin", "*")
++		w.WriteHeader(http.StatusPartialContent)
++		if _, err := io.CopyN(io.Discard, resp.Body, start); err != nil {
++			return
+ 		}
+-		_, err = io.CopyN(w, resp.Body, end-start+1)
+-	} else {
+-		_, err = io.Copy(w, resp.Body)
+-	}
+-	if err != nil {
+-		if r.Context().Err() != nil {
+-			return false // 客户端断开
++		_, _ = io.CopyN(w, resp.Body, end-start+1)
++	default:
++		// 上游 403/404/5xx 原样透传，便于客户端重试
++		body, _ := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
++		if ct := resp.Header.Get("Content-Type"); ct != "" {
++			w.Header().Set("Content-Type", ct)
+ 		}
+-		// 透传错误
+-		return false
+-	}
+-	if f, ok := w.(http.Flusher); ok {
+-		f.Flush()
++		w.WriteHeader(resp.StatusCode)
++		_, _ = w.Write(body)
+ 	}
+-	return true
+ }
+ 
+-// serveTransparent 阿里/百度/123 云盘透明代理：带 Range 直连上游，302 最多 3 跳跟随。
+-func (h *Handler) serveTransparent(w http.ResponseWriter, r *http.Request, direct *fn.DirectLinkInfo, client *http.Client, upHeaders map[string]string) {
+-	req, err := http.NewRequestWithContext(r.Context(), http.MethodGet, direct.URL, nil)
++// retryableUpstreamStatus 判断上游状态是否值得短暂退避后重试。
++// 115 等网盘偶尔会在 seek Range 请求上返回 403/429，几秒后同一请求就恢复。
++func retryableUpstreamStatus(code int) bool {
++	switch code {
++	case http.StatusForbidden, http.StatusRequestTimeout, http.StatusTooManyRequests,
++		http.StatusInternalServerError, http.StatusBadGateway,
++		http.StatusServiceUnavailable, http.StatusGatewayTimeout:
++		return true
++	}
++	return false
++}
++
++// doTransparentAttempt 发一次上游请求并跟随最多 cloudRedirectMaxHops 跳 302。
++func doTransparentAttempt(ctx context.Context, client *http.Client, targetURL, rangeHdr string, upHeaders map[string]string) (*http.Response, error) {
++	req, err := http.NewRequestWithContext(ctx, http.MethodGet, targetURL, nil)
+ 	if err != nil {
+-		http.Error(w, err.Error(), http.StatusBadGateway)
+-		return
++		return nil, err
+ 	}
+ 	for k, v := range upHeaders {
+ 		req.Header.Set(k, v)
+ 	}
+-	if rangeHdr := r.Header.Get("Range"); rangeHdr != "" {
++	if rangeHdr != "" {
+ 		req.Header.Set("Range", rangeHdr)
+ 	}
+-
+ 	for i := 0; i < cloudRedirectMaxHops; i++ {
+ 		resp, err := client.Do(req)
+ 		if err != nil {
+-			if r.Context().Err() != nil {
+-				return
+-			}
+-			http.Error(w, err.Error(), http.StatusBadGateway)
+-			return
++			return nil, err
+ 		}
+ 		if resp.StatusCode >= 300 && resp.StatusCode < 400 {
+ 			loc := resp.Header.Get("Location")
+ 			resp.Body.Close()
+ 			if loc == "" {
+-				http.Error(w, "302 with no Location", http.StatusBadGateway)
+-				return
++				return nil, fmt.Errorf("302 with no Location")
+ 			}
+ 			if strings.HasPrefix(loc, "/") {
+ 				loc = req.URL.Scheme + "://" + req.URL.Host + loc
+ 			}
+-			req, err = http.NewRequestWithContext(r.Context(), http.MethodGet, loc, nil)
++			req, err = http.NewRequestWithContext(ctx, http.MethodGet, loc, nil)
+ 			if err != nil {
+-				http.Error(w, err.Error(), http.StatusBadGateway)
+-				return
++				return nil, err
+ 			}
+ 			for k, v := range upHeaders {
+ 				req.Header.Set(k, v)
+ 			}
+-			if rangeHdr := r.Header.Get("Range"); rangeHdr != "" {
++			if rangeHdr != "" {
+ 				req.Header.Set("Range", rangeHdr)
+ 			}
+ 			continue
+ 		}
++		return resp, nil
++	}
++	return nil, fmt.Errorf("too many redirects")
++}
++
++// serveTransparent 阿里/百度/123/115 云盘透明代理：带 Range 直连上游，302 最多 3 跳跟随。
++// 上游 403/429/5xx 时短暂退避重试（1s/2s/4s）；重试发生在写客户端响应头之前。
++func (h *Handler) serveTransparent(w http.ResponseWriter, r *http.Request, direct *fn.DirectLinkInfo, client *http.Client, upHeaders map[string]string) {
++	rangeHdr := r.Header.Get("Range")
++	streamDebugf("transparent start cloud=%d host=%s range=%q", direct.CloudType, urlHostOnly(direct.URL), rangeHdr)
++
++	const maxAttempts = 4
++	delays := []time.Duration{time.Second, 2 * time.Second, 4 * time.Second}
++	var lastStatus int
++	var lastBody []byte
++	var lastContentType string
++
++	for attempt := 0; attempt < maxAttempts; attempt++ {
++		resp, err := doTransparentAttempt(r.Context(), client, direct.URL, rangeHdr, upHeaders)
++		if err != nil {
++			if r.Context().Err() != nil {
++				streamDebugf("transparent canceled err=%v", err)
++				return
++			}
++			if attempt < maxAttempts-1 {
++				streamDebugf("transparent attempt=%d err=%v wait=%s", attempt+1, err, delays[attempt])
++				select {
++				case <-time.After(delays[attempt]):
++				case <-r.Context().Done():
++					return
++				}
++				continue
++			}
++			streamDebugf("transparent attempt=%d err=%v giving_up", attempt+1, err)
++			http.Error(w, err.Error(), http.StatusBadGateway)
++			return
++		}
++		streamDebugf("transparent attempt=%d status=%d range=%q", attempt+1, resp.StatusCode, rangeHdr)
++
++		if retryableUpstreamStatus(resp.StatusCode) && attempt < maxAttempts-1 {
++			body, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
++			resp.Body.Close()
++			lastStatus, lastBody, lastContentType = resp.StatusCode, body, resp.Header.Get("Content-Type")
++			streamDebugf("transparent attempt=%d retryable status=%d body=%q wait=%s", attempt+1, resp.StatusCode, string(body), delays[attempt])
++			select {
++			case <-time.After(delays[attempt]):
++			case <-r.Context().Done():
++				return
++			}
++			continue
++		}
++		if resp.StatusCode != http.StatusPartialContent && resp.StatusCode != http.StatusOK {
++			body, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
++			resp.Body.Close()
++			lastStatus, lastBody, lastContentType = resp.StatusCode, body, resp.Header.Get("Content-Type")
++			break
++		}
+ 		for _, k := range []string{"Content-Type", "Content-Length", "Accept-Ranges", "Content-Range"} {
+ 			if v := resp.Header.Get(k); v != "" {
+ 				w.Header().Set(k, v)
+@@ -271,9 +319,19 @@ func (h *Handler) serveTransparent(w http.ResponseWriter, r *http.Request, direc
+ 		w.WriteHeader(resp.StatusCode)
+ 		_, _ = io.Copy(w, resp.Body)
+ 		resp.Body.Close()
++		streamDebugf("transparent done status=%d range=%q", resp.StatusCode, rangeHdr)
+ 		return
+ 	}
+-	http.Error(w, "too many redirects", http.StatusBadGateway)
++
++	if lastStatus == 0 {
++		lastStatus = http.StatusBadGateway
++	}
++	if lastContentType != "" {
++		w.Header().Set("Content-Type", lastContentType)
++	}
++	w.WriteHeader(lastStatus)
++	_, _ = w.Write(lastBody)
++	streamDebugf("transparent giving_up status=%d body=%q", lastStatus, string(lastBody))
+ }
+ 
+ // cloudClient 返回流式 http.Client（Timeout=0 适配长连接）。
+diff --git a/internal/emby/clouddirect_retry_test.go b/internal/emby/clouddirect_retry_test.go
+new file mode 100644
+index 0000000..86c4011
+--- /dev/null
++++ b/internal/emby/clouddirect_retry_test.go
+@@ -0,0 +1,90 @@
++package emby
++
++import (
++	"context"
++	"net/http"
++	"net/http/httptest"
++	"sync/atomic"
++	"testing"
++
++	"fnos-emby-bridge/internal/fn"
++)
++
++// 115 等网盘偶尔在 seek Range 上返回 403，几百毫秒到几秒后同一请求又恢复。
++// serveTransparent 必须退避重试，且在重试成功前不能先写客户端响应头。
++func TestServeTransparentRetries403(t *testing.T) {
++	var hits int64
++	body := []byte("0123456789")
++	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
++		n := atomic.AddInt64(&hits, 1)
++		if n == 1 {
++			w.WriteHeader(http.StatusForbidden)
++			_, _ = w.Write([]byte("forbidden"))
++			return
++		}
++		if r.Header.Get("Range") != "bytes=0-9" {
++			t.Errorf("Range=%q", r.Header.Get("Range"))
++		}
++		w.Header().Set("Content-Range", "bytes 0-9/10")
++		w.Header().Set("Content-Length", "10")
++		w.WriteHeader(http.StatusPartialContent)
++		_, _ = w.Write(body)
++	}))
++	defer srv.Close()
++
++	h := &Handler{}
++	req := httptest.NewRequest(http.MethodGet, "http://bridge/Videos/x/stream", nil)
++	req.Header.Set("Range", "bytes=0-9")
++	rec := httptest.NewRecorder()
++	h.serveTransparent(rec, req, &fn.DirectLinkInfo{CloudType: 3, URL: srv.URL}, srv.Client(), map[string]string{})
++
++	if rec.Code != http.StatusPartialContent {
++		t.Fatalf("status=%d want=206 body=%q", rec.Code, rec.Body.String())
++	}
++	if rec.Body.String() != string(body) {
++		t.Fatalf("body=%q want=%q", rec.Body.String(), string(body))
++	}
++	if got := atomic.LoadInt64(&hits); got != 2 {
++		t.Fatalf("upstream hits=%d want=2 (one 403 then one 206)", got)
++	}
++}
++
++// 115 同一文件只允许约 2 条活跃连接；小幻 mpv 的新 Range 请求到来时必须
++// 取消同一条目的旧上游连接，且旧请求的清理不能误删新请求的登记。
++func TestTrackStreamCancelCancelsPrevious(t *testing.T) {
++	h := &Handler{}
++	ctx1, cancel1 := context.WithCancel(context.Background())
++	id1 := h.trackStreamCancel("media-a", cancel1)
++	ctx2, cancel2 := context.WithCancel(context.Background())
++	id2 := h.trackStreamCancel("media-a", cancel2)
++
++	select {
++	case <-ctx1.Done():
++	default:
++		t.Fatal("previous upstream context was not canceled")
++	}
++	if id1 == id2 {
++		t.Fatalf("ids should differ: %d", id1)
++	}
++
++	// 旧请求退出时不能删除新请求的登记
++	h.untrackStreamCancel("media-a", id1, cancel1)
++	if e := h.streamCancels["media-a"]; e == nil || e.id != id2 {
++		t.Fatalf("new entry was removed by old cleanup: %+v", e)
++	}
++	select {
++	case <-ctx2.Done():
++		t.Fatal("new upstream context must stay alive")
++	default:
++	}
++
++	h.untrackStreamCancel("media-a", id2, cancel2)
++	if _, ok := h.streamCancels["media-a"]; ok {
++		t.Fatal("entry should be removed after its own cleanup")
++	}
++	select {
++	case <-ctx2.Done():
++	default:
++		t.Fatal("new upstream context should be canceled on cleanup")
++	}
++}
+diff --git a/internal/emby/fpk_env_test.go b/internal/emby/fpk_env_test.go
+new file mode 100644
+index 0000000..ba61b5d
+--- /dev/null
++++ b/internal/emby/fpk_env_test.go
+@@ -0,0 +1,40 @@
++package emby
++
++import (
++	"os"
++	"path/filepath"
++	"testing"
++)
++
++func TestCloud302EnabledFromConfigDir(t *testing.T) {
++	if _, err := os.Stat("/data/cloud-302"); err == nil {
++		t.Skip("host has /data/cloud-302; skip deterministic config-dir test")
++	}
++	t.Setenv("CLOUD_302", "")
++	dir := t.TempDir()
++	t.Setenv("CONFIG_PATH", filepath.Join(dir, "bridge-config.json"))
++
++	if cloud302Enabled() {
++		t.Fatal("expected cloud302Enabled to be false without cloud-302 file")
++	}
++	if err := os.WriteFile(filepath.Join(dir, "cloud-302"), []byte{}, 0o600); err != nil {
++		t.Fatal(err)
++	}
++	if !cloud302Enabled() {
++		t.Fatal("expected cloud302Enabled to be true with <config dir>/cloud-302")
++	}
++}
++
++func TestDetectStreamDebugPathFromConfigDir(t *testing.T) {
++	if _, err := os.Stat("/data"); err == nil {
++		t.Skip("host has /data; skip fpk fallback test")
++	}
++	t.Setenv("BRIDGE_DEBUG_LOG", "")
++	dir := t.TempDir()
++	t.Setenv("CONFIG_PATH", filepath.Join(dir, "bridge-config.json"))
++	got := detectStreamDebugPath()
++	want := filepath.Join(dir, "bridge-debug.log")
++	if got != want {
++		t.Fatalf("detectStreamDebugPath() = %q, want %q", got, want)
++	}
++}
+diff --git a/internal/emby/handler.go b/internal/emby/handler.go
+index b5bfbcf..b77ca3a 100644
+--- a/internal/emby/handler.go
++++ b/internal/emby/handler.go
+@@ -92,6 +92,23 @@ type Handler struct {
+ 
+ 	// Random 排序的分页种子：首页随机、后续分页复用同一 seed
+ 	randSeeds sync.Map
++
++	// 115 每个账号+文件同时只允许约 2 条活跃连接（第 3 条返回 115 pmt 3-2）。
++	// 小幻的 mpv 起播会同时发多个 Range 请求；新请求到来时取消同一条目的
++	// 旧上游连接，保证桥接同一时刻只占用一条 115 连接。
++	streamMu      sync.Mutex
++	streamCancels map[string]*streamCancelEntry
++	streamSeq     uint64
++
++	// 记住每个用户最近一次播放请求的 UA。115 直链绑定 UA，302 直连模式下
++	// 详情页预取必须用客户端 mpv 的 UA 去飞牛取链，而不是 API 客户端的 UA。
++	streamUAMu sync.Mutex
++	streamUA   map[string]string
++}
++
++type streamCancelEntry struct {
++	cancel context.CancelFunc
++	id     uint64
+ }
+ 
+ // embySession 一个客户端登录会话：持有该用户自己的飞牛 token。
+@@ -131,7 +148,9 @@ func NewHandler(fnClient *fn.Client, serverName, host string) *Handler {
+ 	return &Handler{FN: fnClient, ServerName: serverName, Host: host,
+ 		ServerID: serverID(base, serverName),
+ 		lim115:   newRateLimiter(1), sessions: map[string]*embySession{},
+-		cache: newTTLCache(), state: newUserStateStore("bridge-userstate.json")}
++		cache: newTTLCache(), state: newUserStateStore("bridge-userstate.json"),
++		streamCancels: map[string]*streamCancelEntry{},
++		streamUA:      map[string]string{}}
+ }
+ 
+ // serverID 生成稳定的 32 位 hex 服务器标识（GUID 形态）。
+@@ -3669,6 +3688,19 @@ func (h *Handler) enrichMediaSources(r *http.Request, item map[string]any, guid
+ 		log.Printf("[media-info] play/info %s: %v", guid, err)
+ 		return
+ 	}
++	client := h.fnOf(ctx)
++	// 详情页/PlaybackInfo 就提前向飞牛要 stream 响应（含 115 直链）并缓存。
++	// 首次取链 fnOS 要 2.5–3.5 秒；放在这里异步预取，用户点播放时 handleStream
++	// 直接命中缓存，不再等取链。ttlCache.Do 的 singleflight 会合并并发预取。
++	prefetchUA := ""
++	if cloud302Enabled() {
++		prefetchUA = h.lastStreamUA(client.Token)
++		if prefetchUA == "" {
++			prefetchUA = strings.TrimSpace(r.UserAgent())
++		}
++	}
++	streamDebugf("enrich detail ua=%q prefetchUA=%q", r.UserAgent(), prefetchUA)
++	h.prefetchStream(client, info.MediaGuid, prefetchUA)
+ 	// 飞牛 item/{guid} 单条详情接口不带 ts（播放位置）字段——只有 item/list 列表接口带。
+ 	// 客户端集详情页的"继续播放"读这里的 UserData：不补就永远显示从头播
+ 	// （"剧集详情页能继续观看、点进单集反而不能"的根因）。
+@@ -3700,6 +3732,9 @@ func (h *Handler) enrichMediaSources(r *http.Request, item map[string]any, guid
+ 		h.enrichSingleMediaSource(r, item, src, info)
+ 		return
+ 	}
++	if len(list.Files) > 0 && list.Files[0].Guid != "" && list.Files[0].Guid != info.MediaGuid {
++		h.prefetchStream(client, list.Files[0].Guid, prefetchUA)
++	}
+ 
+ 	byMedia := make(map[string][]fn.StreamListStream, len(list.VideoStreams))
+ 	for _, vs := range list.VideoStreams {
+@@ -3921,7 +3956,7 @@ func (h *Handler) enrichSingleMediaSource(r *http.Request, item map[string]any,
+ 			}
+ 		}
+ 	}
+-	resp, err := h.fnOf(ctx).Stream(ctx, info.MediaGuid, "")
++	resp, err := h.cachedStream(ctx, h.fnOf(ctx), info.MediaGuid)
+ 	if err != nil {
+ 		log.Printf("[media-info] stream %s: %v", info.MediaGuid, err)
+ 		return
+@@ -4418,17 +4453,51 @@ func (h *Handler) handleStream(w http.ResponseWriter, r *http.Request) {
+ 	if versionID != "" && versionID != id {
+ 		mediaGuid = versionID
+ 	}
++	client := h.fnOf(r.Context())
++	clientUA := strings.TrimSpace(r.UserAgent())
++	h.rememberStreamUA(client.Token, clientUA)
++	streamDebugf("handleStream item=%s media=%s range=%q remote=%s ua=%q", id, mediaGuid, r.Header.Get("Range"), r.RemoteAddr, clientUA)
++
++	// 0) 115 客户端直连模式（302）：客户端直接从 115 拉流，远程播放不占 NAS 上行。
++	//    115 直链绑定 UA，必须用客户端自己的 UA 去飞牛取链。
++	if cloud302Enabled() && clientUA != "" {
++		uaResp, uaErr := h.cachedStreamWithUA(r.Context(), client, mediaGuid, clientUA)
++		if uaErr == nil {
++			uaDirect := client.ExtractDirectLink(uaResp)
++			if uaDirect.CloudType == 3 && uaDirect.URL != "" {
++				streamDebugf("302 media=%s ua=%q host=%s", mediaGuid, clientUA, urlHostOnly(uaDirect.URL))
++				w.Header().Set("Location", uaDirect.URL)
++				w.Header().Set("Cache-Control", "no-store")
++				w.Header().Set("Content-Length", "0")
++				w.WriteHeader(http.StatusFound)
++				return
++			}
++		} else {
++			streamDebugf("302 fetch err media=%s ua=%q err=%v", mediaGuid, clientUA, uaErr)
++		}
++	}
+ 
+-	// 1) 尝试云盘直链
+-	streamResp, err := h.fnOf(r.Context()).Stream(r.Context(), mediaGuid, "")
++	// 1) 尝试云盘直链（缓存 stream 响应：mpv 的多个 Range 请求复用同一条直链）
++	streamResp, err := h.cachedStream(r.Context(), client, mediaGuid)
+ 	if err == nil {
+-		direct := h.fnOf(r.Context()).ExtractDirectLink(streamResp)
++		direct := client.ExtractDirectLink(streamResp)
+ 		if direct.CloudType > 0 && direct.URL != "" {
++			streamDebugf("handleStream media=%s cloud=%d host=%s", mediaGuid, direct.CloudType, urlHostOnly(direct.URL))
++			if direct.CloudType == 3 {
++				// 115：新 Range 请求到来时取消同一条目的旧上游连接，避免超过
++				// 115 的并发连接配额（约 2 条；第 3 条返回 115 pmt 3-2）。
++				ctx, cancel := context.WithCancel(r.Context())
++				id := h.trackStreamCancel(mediaGuid, cancel)
++				defer h.untrackStreamCancel(mediaGuid, id, cancel)
++				h.serveCloudDirect(w, r.WithContext(ctx), direct)
++				return
++			}
+ 			// 按 cloud_type 分流：115 限速 / 夸克分块 / 其它透明代理（serveCloudDirect 内部处理）
+ 			h.serveCloudDirect(w, r, direct)
+ 			return
+ 		}
+ 	}
++	streamDebugf("handleStream media=%s fallback=streamLocal streamErr=%v", mediaGuid, err)
+ 
+ 	// 2) 本地 NAS 文件：media/range 透传
+ 	// fork: 上游 media/range 一律返回 application/octet-stream，这里用文件名
+@@ -4440,6 +4509,127 @@ func (h *Handler) handleStream(w http.ResponseWriter, r *http.Request) {
+ 	h.streamLocal(w, r, mediaGuid, mimeHint)
+ }
+ 
++// trackStreamCancel 记录同一条目最新的上游取消函数，并取消旧的那一条。
++func (h *Handler) trackStreamCancel(key string, cancel context.CancelFunc) uint64 {
++	h.streamMu.Lock()
++	defer h.streamMu.Unlock()
++	if h.streamCancels == nil {
++		h.streamCancels = map[string]*streamCancelEntry{}
++	}
++	if old := h.streamCancels[key]; old != nil {
++		streamDebugf("stream cancel previous media=%s", key)
++		old.cancel()
++	}
++	h.streamSeq++
++	id := h.streamSeq
++	h.streamCancels[key] = &streamCancelEntry{cancel: cancel, id: id}
++	return id
++}
++
++// untrackStreamCancel 仅当自己仍是最新请求时移除记录，然后释放自己的 context。
++func (h *Handler) untrackStreamCancel(key string, id uint64, cancel context.CancelFunc) {
++	h.streamMu.Lock()
++	if e := h.streamCancels[key]; e != nil && e.id == id {
++		delete(h.streamCancels, key)
++	}
++	h.streamMu.Unlock()
++	cancel()
++}
++
++// streamRespTTL 与 fntv-electron 的 GetStreamCached 对齐：同一条目 10 分钟内
++// 复用同一份 stream 响应（含网盘直链），避免 mpv 每个 Range 请求都重新向飞牛
++// 申请直链——短时间连续取链会被 115 等网盘判成并发下载而返回 403。
++const streamRespTTL = 10 * time.Minute
++
++// cachedStream 带缓存地调用飞牛 /v/api/v1/stream。
++func (h *Handler) cachedStream(ctx context.Context, client *fn.Client, mediaGuid string) (*fn.StreamResp, error) {
++	return h.cachedStreamWithUA(ctx, client, mediaGuid, "")
++}
++
++// cachedStreamWithUA 同 cachedStream，但可指定取链时使用的 User-Agent。
++// 115 直链绑定 UA，302 直连模式必须传客户端 mpv 的 UA；缓存键也要带 UA。
++func (h *Handler) cachedStreamWithUA(ctx context.Context, client *fn.Client, mediaGuid, ua string) (*fn.StreamResp, error) {
++	key := "streamresp:" + client.Token + ":" + mediaGuid
++	if ua != "" {
++		key += ":" + fn.SHA256Hex(ua)[:16]
++	}
++	hit := h.cache.Has(key)
++	v, err := h.cache.Do(key, streamRespTTL, func() (any, error) {
++		return client.Stream(ctx, mediaGuid, ua)
++	})
++	streamDebugf("cachedStream media=%s ua=%q hit=%v err=%v", mediaGuid, ua, hit, err)
++	if err != nil {
++		return nil, err
++	}
++	if v == nil {
++		return nil, nil
++	}
++	return v.(*fn.StreamResp), nil
++}
++
++// rememberStreamUA 记录用户最近一次播放请求的 UA（供 302 模式详情页预取使用）。
++func (h *Handler) rememberStreamUA(token, ua string) {
++	if token == "" || ua == "" {
++		return
++	}
++	h.streamUAMu.Lock()
++	if h.streamUA == nil {
++		h.streamUA = map[string]string{}
++	}
++	h.streamUA[token] = ua
++	h.streamUAMu.Unlock()
++}
++
++func (h *Handler) lastStreamUA(token string) string {
++	h.streamUAMu.Lock()
++	defer h.streamUAMu.Unlock()
++	return h.streamUA[token]
++}
++
++// cloud302Enabled 返回是否启用 115 客户端直连（302）模式。
++// 可用环境变量 CLOUD_302=1/0 控制，或在容器 /data 下放一个 cloud-302 文件开启
++// （宿主机 /vol1/1000/docker/fnos-emby-bridge/cloud-302），删文件即可回退代理，无需重启。
++func cloud302Enabled() bool {
++	switch strings.ToLower(strings.TrimSpace(os.Getenv("CLOUD_302"))) {
++	case "1", "true", "yes", "on":
++		return true
++	case "0", "false", "no", "off":
++		return false
++	}
++	if _, err := os.Stat("/data/cloud-302"); err == nil {
++		return true
++	}
++	// fpk 安装（非 Docker）：也接受配置目录里的 cloud-302 文件（CONFIG_PATH 同级）。
++	if cfg := os.Getenv("CONFIG_PATH"); cfg != "" {
++		if _, err := os.Stat(filepath.Join(filepath.Dir(cfg), "cloud-302")); err == nil {
++			return true
++		}
++	}
++	return false
++}
++
++// prefetchStream 在详情页/PlaybackInfo 阶段异步预热 stream 缓存。
++// 不能使用请求的 ctx（详情响应返回后会被取消），所以独立 30 秒超时。
++func (h *Handler) prefetchStream(client *fn.Client, mediaGuid, ua string) {
++	if client == nil || mediaGuid == "" {
++		return
++	}
++	key := "streamresp:" + client.Token + ":" + mediaGuid
++	if ua != "" {
++		key += ":" + fn.SHA256Hex(ua)[:16]
++	}
++	if h.cache.Has(key) {
++		return
++	}
++	streamDebugf("prefetch start media=%s ua=%q", mediaGuid, ua)
++	go func() {
++		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
++		defer cancel()
++		_, err := h.cachedStreamWithUA(ctx, client, mediaGuid, ua)
++		streamDebugf("prefetch done media=%s ua=%q err=%v", mediaGuid, ua, err)
++	}()
++}
++
+ // streamHead 处理取流端点的 HEAD 请求。
+ //
+ // fork 新增：上游实现里 GET 路由会一并匹配 HEAD，HEAD 不带 Range 时
+diff --git a/internal/emby/streamdebug.go b/internal/emby/streamdebug.go
+new file mode 100644
+index 0000000..ce5e7af
+--- /dev/null
++++ b/internal/emby/streamdebug.go
+@@ -0,0 +1,65 @@
++package emby
++
++import (
++	"fmt"
++	"net/url"
++	"os"
++	"path/filepath"
++	"sync"
++	"time"
++)
++
++// streamDebugf 把播放链路的诊断信息追加到 /data/bridge-debug.log。
++// 容器里 /data 是挂载卷（可读）；本机跑测试时 /data 不存在，自动关闭。
++// 也可用 BRIDGE_DEBUG_LOG 指定其它路径。只记录 Range/状态码/主机名，
++// 不记录直链的签名 query、Cookie、token 等敏感信息。
++var (
++	streamDebugMu      sync.Mutex
++	streamDebugPath    = detectStreamDebugPath()
++	streamDebugStarted bool
++)
++
++func detectStreamDebugPath() string {
++	if p := os.Getenv("BRIDGE_DEBUG_LOG"); p != "" {
++		return p
++	}
++	if fi, err := os.Stat("/data"); err == nil && fi.IsDir() {
++		return "/data/bridge-debug.log"
++	}
++	// fpk 安装（非 Docker）没有 /data：默认写到应用配置目录（CONFIG_PATH 的同级）。
++	if cfg := os.Getenv("CONFIG_PATH"); cfg != "" {
++		return filepath.Join(filepath.Dir(cfg), "bridge-debug.log")
++	}
++	return ""
++}
++
++func streamDebugf(format string, args ...any) {
++	path := streamDebugPath
++	if path == "" {
++		return
++	}
++	streamDebugMu.Lock()
++	defer streamDebugMu.Unlock()
++	flags := os.O_CREATE | os.O_WRONLY | os.O_APPEND
++	if !streamDebugStarted {
++		flags |= os.O_TRUNC
++		streamDebugStarted = true
++	}
++	f, err := os.OpenFile(path, flags, 0o644)
++	if err != nil {
++		return
++	}
++	defer f.Close()
++	fmt.Fprintf(f, "%s ", time.Now().Format("2006-01-02 15:04:05.000"))
++	fmt.Fprintf(f, format, args...)
++	fmt.Fprintln(f)
++}
++
++// urlHostOnly 只取 host，不输出带签名的路径和 query。
++func urlHostOnly(raw string) string {
++	u, err := url.Parse(raw)
++	if err != nil || u.Host == "" {
++		return "?"
++	}
++	return u.Host
++}

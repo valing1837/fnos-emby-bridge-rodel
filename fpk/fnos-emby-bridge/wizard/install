@@ -1,15 +1,15 @@
 [
   {
-    "stepTitle": "配置存放位置",
+    "stepTitle": "第 1 步｜配置存放位置（可留空用默认）",
     "items": [
       {
         "type": "tips",
-        "helpText": "配置存放位置用于保存 bridge.env、admin.pass 和 bridge-config.json。请填写 NAS 上的绝对路径（安装时会自动创建）；留空则使用飞牛默认应用配置目录。"
+        "helpText": "配置存放位置用于保存 bridge.env、admin.pass 和 bridge-config.json。\n推荐：留空，使用飞牛默认应用配置目录（TRIM_PKGETC，由飞牛自动管理）。\n只有想把配置放到指定数据卷时，才填写 NAS 上的绝对路径（如 /vol1/data/fnos-emby-bridge），安装时会自动创建。"
       },
       {
         "type": "text",
         "field": "wizard_config_dir",
-        "label": "配置存放目录（绝对路径；留空使用飞牛默认应用配置目录）",
+        "label": "配置存放目录（绝对路径；留空 = 使用飞牛默认目录）",
         "initValue": "",
         "rules": [
           {
@@ -21,12 +21,16 @@
     ]
   },
   {
-    "stepTitle": "连接飞牛影视",
+    "stepTitle": "第 2 步｜连接飞牛影视（必填）",
     "items": [
+      {
+        "type": "tips",
+        "helpText": "填写本机飞牛影视服务的地址和飞牛影视账号密码。\n地址示例：http://192.168.1.10:8005（请换成你 NAS 的局域网 IP，不能用 127.0.0.1）。\n端口通常是 8005；地址末尾不要带 /web 等路径。"
+      },
       {
         "type": "text",
         "field": "fnos_base",
-        "label": "飞牛影视地址（形如 http://192.168.1.10:8005，必须用局域网 IP，不能用 127.0.0.1）",
+        "label": "飞牛影视地址（形如 http://192.168.1.10:8005）",
         "rules": [
           {
             "required": true,
@@ -63,12 +67,17 @@
     ]
   },
   {
-    "stepTitle": "设置桥接后台账号（仅用于登录桥接后台，与飞牛影视账号无关）",
+    "stepTitle": "第 3 步｜设置桥接后台账号（必填，可自拟）",
     "items": [
+      {
+        "type": "tips",
+        "helpText": "桥接后台账号只用于登录桥接自己的管理页面 http://<NAS_IP>:8096/admin，和飞牛影视账号无关。\n请自行设置一个独立的后台账号和密码（密码至少 6 位）；不要把飞牛影视密码填到这里。"
+      },
       {
         "type": "text",
         "field": "admin_user",
-        "label": "后台管理账号（自行设定，例如 admin）",
+        "label": "桥接后台账号（自行设定，例如 admin）",
+        "initValue": "admin",
         "rules": [
           {
             "required": true,
@@ -83,7 +92,7 @@
       {
         "type": "password",
         "field": "admin_pass",
-        "label": "后台管理密码（自行设定，至少 6 位）",
+        "label": "桥接后台密码（自行设定，至少 6 位）",
         "rules": [
           {
             "required": true,
@@ -94,6 +103,40 @@
             "message": "至少 6 位"
           }
         ]
+      }
+    ]
+  },
+  {
+    "stepTitle": "第 4 步｜115 客户端直连（302）模式",
+    "items": [
+      {
+        "type": "tips",
+        "helpText": "这是本次最重要的选项（默认推荐启用）。\n• 启用（推荐）：桥接返回 302 给播放器，播放器直接向 115 拉流。远程播放不占 NAS 上行，起播更快；仅对 115 网盘生效。\n• 不启用：走 NAS 代理模式（最稳），但远程播放的视频流量会经过 NAS 上行。\n• 如果播放出现 403「115 pmt 3-2」错误，请改回不启用（或稍后在配置目录删除 cloud-302）。两种模式安装后都能修改。"
+      },
+      {
+        "type": "radio",
+        "field": "wizard_cloud_302",
+        "label": "是否启用 115 客户端直连（302）模式？",
+        "initValue": "1",
+        "options": [
+          {
+            "label": "启用（推荐）",
+            "value": "1"
+          },
+          {
+            "label": "不启用（使用 NAS 代理）",
+            "value": "0"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "stepTitle": "第 5 步｜确认安装",
+    "items": [
+      {
+        "type": "tips",
+        "helpText": "点击安装后将保存以上配置。安装完成后：\n1) 浏览器打开桥接后台 http://<NAS_IP>:8096/admin，用第 3 步设置的桥接后台账号登录。\n2) 小幻影视（或其他 Emby 客户端）添加 Emby 服务器：地址 http://<NAS_IP>:8096，账号密码用飞牛影视账号（不是桥接后台账号）。\n3) 之后要改选项：应用中心 → Emby Bridge → 配置，或编辑配置目录下的 bridge.env。"
       }
     ]
   }

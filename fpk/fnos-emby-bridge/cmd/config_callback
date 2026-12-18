@@ -51,6 +51,7 @@ v="$(pick fnos_user FNOS_USER wizard_fnos_user wizard_FNOS_USER)" && set_kv FNOS
 v="$(pick fnos_pass FNOS_PASS wizard_fnos_pass wizard_FNOS_PASS)" && set_kv FNOS_PASS "${v}"
 v="$(pick admin_user ADMIN_USER wizard_admin_user wizard_ADMIN_USER)" && set_kv ADMIN_USER "${v}"
 v="$(pick admin_pass ADMIN_PASS wizard_admin_pass wizard_ADMIN_PASS)" && set_kv ADMIN_PASS "${v}"
+v="$(pick cloud_302 CLOUD_302 wizard_cloud_302 wizard_CLOUD_302)" && set_kv CLOUD_302 "${v}"
 v="$(pick port PORT wizard_port wizard_PORT)" && set_kv PORT "${v}"
 
 # 原子写回

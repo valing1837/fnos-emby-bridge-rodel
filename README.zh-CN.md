@@ -75,6 +75,7 @@
 | 1.2.6 | 详情页 `/Items/{id}` / `PlaybackInfo` 异步预取 `stream` 响应，点播放直接命中缓存 |
 | 1.2.7 | 可选的 **115 客户端直连（302）模式**：用播放器自己的 User-Agent 去飞牛取链，返回 `302 Location: <115直链>`，播放器直接向 115 拉流 |
 | 1.2.8 | FPK 安装向导新增「配置存放位置」(`wizard_config_dir`，留空用飞牛默认 `TRIM_PKGETC`)；安装向导的连接/账号写入 `bridge.env`；FPK 环境变量白名单支持 `CLOUD_302` / `BRIDGE_DEBUG_LOG`；文档改为 FPK 优先 |
+| 1.2.9 | FPK 安装向导改为 5 步引导，每步都有说明（配置存放位置、飞牛影视连接、桥接后台账号、115 客户端直连 302 模式、确认安装）；新增 `wizard_cloud_302` 选项（默认启用）及配置向导的 302 切换 |
 
 完整记录见 [CHANGELOG.md](CHANGELOG.md)。
 
@@ -128,7 +129,7 @@
 ```bash
 sudo mkdir -p /opt/fnos-emby-bridge
 sudo curl -L -o /opt/fnos-emby-bridge/bridge \
-  https://github.com/valing1837/fnos-emby-bridge-rodel/releases/download/v1.2.8/fnos-emby-bridge-1.2.8-linux-amd64
+  https://github.com/valing1837/fnos-emby-bridge-rodel/releases/download/v1.2.9/fnos-emby-bridge-1.2.9-linux-amd64
 sudo chmod 755 /opt/fnos-emby-bridge/bridge
 
 sudo docker run -d --name fnos-emby-bridge --restart unless-stopped \
