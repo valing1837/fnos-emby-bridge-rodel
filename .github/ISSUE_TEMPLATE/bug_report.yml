@@ -1,0 +1,79 @@
+name: Bug report
+description: Report a reproducible playback or bridge issue
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting an issue. Please fill in the environment details and attach the
+        relevant log lines. Remove tokens, cookies, and signed URLs before posting.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: What did you expect to happen, and what happened instead?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Include the names of the actions or buttons and how often the issue occurs.
+      placeholder: "1. Open ...\n2. Select ...\n3. Press ..."
+    validations:
+      required: true
+  - type: input
+    id: bridge-version
+    attributes:
+      label: Bridge version
+      placeholder: "1.2.7"
+    validations:
+      required: true
+  - type: input
+    id: fnos-version
+    attributes:
+      label: fnOS version
+      placeholder: "e.g. 1.2.xxxx"
+  - type: input
+    id: client
+    attributes:
+      label: Client and platform
+      placeholder: "e.g. RodelPlayer 2.2612.22.0 on Windows 11"
+    validations:
+      required: true
+  - type: dropdown
+    id: cloud
+    attributes:
+      label: Media source
+      options:
+        - 115 Cloud Drive
+        - Quark
+        - Other cloud drive
+        - Local NAS file
+    validations:
+      required: true
+  - type: dropdown
+    id: network
+    attributes:
+      label: Network path
+      options:
+        - LAN
+        - Mesh VPN (Tailscale / 飞鼠组网 / WireGuard)
+        - HTTPS reverse proxy
+        - Other
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant log lines
+      description: The last lines of bridge-debug.log (on the host normally /vol1/1000/docker/fnos-emby-bridge/bridge-debug.log). Redact signed URLs and secrets.
+      render: text
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Checklist
+      options:
+        - label: I searched existing issues and this is not a duplicate.
+          required: true
+        - label: I removed tokens, cookies and signed URLs from the report.
+          required: true

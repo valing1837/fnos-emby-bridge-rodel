@@ -1,117 +1,253 @@
 # fnos-emby-bridge-rodel
 
-飞牛影视（fnOS）↔ 小幻影视（RodelPlayer）的 Emby 协议桥接优化版。
+[![Build](https://github.com/valing1837/fnos-emby-bridge-rodel/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/valing1837/fnos-emby-bridge-rodel/actions/workflows/build.yml)
+[![Latest release](https://img.shields.io/github/v/release/valing1837/fnos-emby-bridge-rodel)](https://github.com/valing1837/fnos-emby-bridge-rodel/releases)
+[![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-blue.svg)](LICENSE)
 
-本仓库基于 [frilxy/fnos-emby-bridge](https://github.com/frilxy/fnos-emby-bridge) 1.2.2（其 fork 自
-[ssabv/fnos-emby-bridge](https://github.com/ssabv/fnos-emby-bridge)）修改，专门针对 **115 网盘 + 小幻影视**
-的播放链路做了修复和优化。
+**English** | [简体中文](README.zh-CN.md)
 
-> 非官方项目，与飞牛 / 小幻影视官方无关。上游采用 GPL-3.0，本项目同样沿用 GPL-3.0。
+An unofficial Emby-protocol bridge for fnOS (飞牛影视), optimized for playing **115 Cloud Drive** media in **RodelPlayer (小幻影视)**.
 
-## 解决的问题
+This project is based on [frilxy/fnos-emby-bridge](https://github.com/frilxy/fnos-emby-bridge) v1.2.2
+(which is a fork of [ssabv/fnos-emby-bridge](https://github.com/ssabv/fnos-emby-bridge)) and is
+licensed under GPL-3.0. It is not affiliated with fnOS or RodelPlayer.
 
-基于飞牛影视「网盘优先直连播放」+ 115 网盘 + 小幻影视（Windows 2.2612.22.0）实测：
+## Contents
 
-1. **115 网盘下一集经常 403（`115 pmt 3-2`）**
-   - 115 对「账号 + 文件」同时只允许约 2 条活跃连接，第 3 条返回
-     `403 {"message":"115 pmt 3-2"}`。
-   - 小幻影视的 mpv 起播会同时发多个 Range 请求（开头 / 尾部 Cues seek / 正片），
-     叠加上 fnOS 侧连接就超限。等旧连接释放后再重试又正常，所以表现为「重试几次能看，下一集又报错」。
-2. **首次起播要等 2.5–3.5 秒**
-   - 首次调用飞牛 `/v/api/v1/stream` 生成 115 直链要 2.5–3.5 秒，之后 mpv 的尾部 seek 再花 1–2 秒。
-3. **远程播放占用 NAS 上行带宽**
-   - 原版桥接是「115 → NAS 桥接 → 客户端」中转，远程时受家庭宽带上行限制。
-   - 飞牛自己的 App/网页走 FN Connect 时是 302 给客户端直连 115，所以能秒播；
-     本项目给桥接补了同款的 115 客户端直连（302）模式。
+- [Overview](#overview)
+- [Background](#background)
+- [Changes since upstream](#changes-since-upstream)
+- [How it works](#how-it-works)
+- [Installation](#installation)
+- [Configuration](#configuration)
+- [Diagnostics](#diagnostics)
+- [Build from source](#build-from-source)
+- [Compatibility and limitations](#compatibility-and-limitations)
+- [Troubleshooting](#troubleshooting)
+- [Contributing](#contributing)
+- [License and credits](#license-and-credits)
 
-## 相对上游的改动（1.2.3 → 1.2.7）
+## Overview
 
-| 版本 | 改动 |
+This repository provides a patched build of `fnos-emby-bridge` that makes 115 Cloud Drive
+playback reliable and fast in RodelPlayer while keeping the bridge API compatible with the
+upstream project.
+
+The optimizations cover three areas:
+
+- **Reliable 115 playback** — avoids the `115 pmt 3-2` 403 error caused by 115's concurrent
+  connection limit.
+- **Fast start** — hides the first-call latency of the fnOS `/v/api/v1/stream` API.
+- **Remote playback without NAS uplink** — optional 302 redirect mode lets the player download
+  directly from 115.
+
+The bridge can still be used by any Emby-compatible client; the tested target is RodelPlayer
+on Windows.
+
+## Background
+
+fnOS exposes 115 Cloud Drive files through its `stream` API as time-limited direct URLs.
+`fnos-emby-bridge` turns the fnOS API into an Emby API for third-party players. The upstream
+bridge proxied the 115 URL through the NAS. At least the following problems were observed with
+RodelPlayer and 115 Cloud Drive:
+
+1. **Intermittent `403 115 pmt 3-2` on the next episode**
+
+   115 limits concurrent connections for the same account + file (about two active connections).
+   RodelPlayer's mpv opens several Range requests for one playback (header, tail seek for
+   Matroska Cues, then the media body). Combined with connections on the fnOS side this exceeds
+   the quota. A later retry succeeds because the old connections have been released.
+
+2. **2.5–3.5 second wait before the first byte**
+
+   The first fnOS `/v/api/v1/stream` call takes 2.5–3.5 seconds to generate a 115 direct link,
+   followed by another 1–2 seconds for mpv's tail seek.
+
+3. **Remote playback consumes home uplink**
+
+   In the upstream proxy design the traffic is `115 → NAS → player`. fnOS's own apps use a
+   302 direct link so the player connects to 115 directly. This repo adds an equivalent optional
+   mode to the bridge.
+
+See [docs/115-optimization.md](docs/115-optimization.md) for measurements and implementation
+notes.
+
+## Changes since upstream
+
+| Version | Change |
 |---|---|
-| 1.2.3 | `cachedStream` 缓存飞牛 `stream` 响应 10 分钟（对齐 fntv-electron 的 `GetStreamCached`），多个 Range 请求复用同一条直链；夸克分块每次最多回 10MiB，先检查上游状态再写 206 |
-| 1.2.4 | 115/408/429/5xx 退避重试（1s/2s/4s，最多 4 次）；新增 `/data/bridge-debug.log` 诊断日志（不含签名 URL/Cookie/token） |
-| 1.2.5 | **115 新 Range 请求到来时取消同条目旧上游连接**，同一时刻只占一条 115 连接，规避「115 pmt 3-2」并发配额 |
-| 1.2.6 | 详情页 `/Items/{id}` / `PlaybackInfo` 异步预取 `stream` 响应，点播放直接命中缓存，去掉首次取链的 3 秒 |
-| 1.2.7 | **115 客户端直连（302）模式**：用客户端 mpv 的 UA 去飞牛取链，返回 `302 Location: <115直链>`，客户端直接向 115 拉流，远程不占 NAS 上行 |
+| 1.2.3 | `cachedStream` caches fnOS `stream` responses for 10 minutes (mirrors fntv-electron's `GetStreamCached`) so Range requests reuse one direct link. Quark chunked responses are capped at 10 MiB; upstream errors are checked before a 206 header is written. |
+| 1.2.4 | Retry on 403/408/429/5xx with 1s/2s/4s backoff (up to 4 attempts). Adds `/data/bridge-debug.log` diagnostics (no signed URLs, cookies or tokens). |
+| 1.2.5 | A new Range request for a 115 item cancels the previous upstream connection for the same item, so the bridge holds only one 115 connection at a time. |
+| 1.2.6 | Asynchronous stream prefetch on the detail page (`/Items/{id}`) and `PlaybackInfo`, so playing hits the cache immediately and skips the first-call latency. |
+| 1.2.7 | Optional **115 client-direct (302) mode**: fetches a link with the player's own User-Agent and returns `302 Location: <115 URL>`. The player downloads from 115 directly, so remote playback does not use NAS uplink. |
 
-完整记录见 [CHANGELOG.md](CHANGELOG.md)。
+For the full changelog see [CHANGELOG.md](CHANGELOG.md).
 
-## 115 直连模式（1.2.7）开关
+## How it works
 
-开关是一个文件，**改完立即生效，不用重启**：
+Default **proxy mode** (1.2.5 and later):
 
-```bash
-# 开启 115 客户端直连（302）
-touch /vol1/1000/docker/fnos-emby-bridge/cloud-302
-
-# 关闭，回退到原来的 NAS 代理模式（连接取消 + 预取仍在）
-rm /vol1/1000/docker/fnos-emby-bridge/cloud-302
+```text
+RodelPlayer ──HTTP──> fnos-emby-bridge :8096 ──HTTPS──> 115 CDN
+                          │
+                          └─ one upstream connection per item at a time
 ```
 
-也可用环境变量 `CLOUD_302=1` / `CLOUD_302=0`（优先级高于文件）。
+Optional **115 client-direct mode** (1.2.7, enabled by `/data/cloud-302`):
 
-要点：
+```text
+RodelPlayer ──HTTP──> fnos-emby-bridge :8096 ──302──> 115 CDN
+                                                         ▲
+                          player downloads directly ────┘
+```
 
-- 115 直链**严格绑定 User-Agent**：同 UA 206，换 UA 403。302 模式用 `r.UserAgent()`
-  （小幻 mpv 的 `RodelPlayer/2.2612.22.0 ...`）去调飞牛 `stream` 取链，再用同一个 UA 去 115。
-- 302 模式后桥接看不到 115 的响应，`115 pmt 3-2` 的并发控制由客户端自行负责。
-  实测 115 + 小幻影视 3 个视频（局域网）正常、飞鼠组网远程秒播。
-  若遇到 403，删掉 `cloud-302` 就会回到代理模式（1.2.5 的连接取消逻辑仍生效）。
-- 远程入口仍需要一条到 NAS `8096` 的通道：飞鼠组网 / Tailscale / WireGuard / HTTPS 反代均可。
-  302 之后视频流量是「客户端 ↔ 115」，NAS 只承担 API 和 302 小流量。
+In 302 mode the bridge only handles metadata and the redirect; the video bytes go from 115 to
+the player. The 115 link is strictly bound to the User-Agent used to request it: the bridge
+therefore calls fnOS `stream` with the player's `User-Agent` (RodelPlayer sends
+`RodelPlayer/2.2612.22.0 (...)`), not a fixed UA.
 
-## 部署（Docker，直接换二进制）
+## Installation
 
-典型部署（本项目实测的飞牛环境）：
+### Docker (binary replacement, as tested)
 
-- 容器名 `fnos-emby-bridge`；镜像 `alpine:3.20`；命令 `/data/bridge`
-- 宿主机目录 `/vol1/1000/docker/fnos-emby-bridge` 挂载到容器 `/data`
-- 端口 `8096`；环境变量 `FNOS_BASE` / `FNOS_USER` / `FNOS_PASS` / `ADMIN_USER` / `ADMIN_PASS` / `PORT` / `HOST` / `CONFIG_PATH`
-- 容器 `restart` 策略 `always`
+The tested deployment uses a plain Alpine container that runs a binary from a bind mount:
 
-升级步骤：
+| Setting | Value |
+|---|---|
+| Container | `fnos-emby-bridge` |
+| Image | `alpine:3.20` |
+| Command | `/data/bridge` |
+| Host path | `/vol1/1000/docker/fnos-emby-bridge` → `/data` |
+| Port | `8096` |
+| Restart policy | `always` |
+| Environment | `FNOS_BASE` `FNOS_USER` `FNOS_PASS` `ADMIN_USER` `ADMIN_PASS` `PORT` `HOST` `CONFIG_PATH` |
+
+Upgrade steps:
 
 ```bash
 cd /vol1/1000/docker/fnos-emby-bridge
-cp -p bridge bridge.bak-$(date +%Y%m%d)
-# 把本仓库 release/fnos-emby-bridge-1.2.7-linux-amd64 上传成 bridge.new
+cp -p bridge bridge.bak.$(date +%Y%m%d-%H%M%S)
+
+# Download the linux-amd64 asset from the GitHub Release and place it as bridge.new.
+# e.g. https://github.com/valing1837/fnos-emby-bridge-rodel/releases/download/v1.2.7/fnos-emby-bridge-1.2.7-linux-amd64
 chmod 755 bridge.new
 mv bridge.new bridge
+
 sudo docker restart fnos-emby-bridge
 ```
 
-开启远程直连：`touch /vol1/1000/docker/fnos-emby-bridge/cloud-302`。
+To enable 115 client-direct mode:
 
-README 的上游原版说明见 [README.upstream.md](README.upstream.md)；fpk 构建脚本、媒体库/元数据等
-上游功能保持原样。
+```bash
+touch /vol1/1000/docker/fnos-emby-bridge/cloud-302
+```
 
-## 从源码构建
+To return to proxy mode:
 
-需要 Go 1.24+：
+```bash
+rm /vol1/1000/docker/fnos-emby-bridge/cloud-302
+```
+
+The switch takes effect on the next request; no restart is required.
+
+### Other deployments
+
+The upstream build scripts and fpk package layout are unchanged. See
+[docs/UPSTREAM_README.md](docs/UPSTREAM_README.md) for the original fnOS/fpk
+documentation and environment variables.
+
+## Configuration
+
+The standard bridge environment variables are unchanged from upstream. Two settings belong to
+this repo's changes:
+
+| Setting | Default | Description |
+|---|---|---|
+| `/data/cloud-302` (file) | absent → proxy mode | If present, enables 115 client-direct 302 mode (`/data` maps to the bridge data directory). |
+| `CLOUD_302` (env) | unset | `1`/`true` enables 302 mode, `0`/`false` forces it off; takes precedence over the file. |
+| `BRIDGE_DEBUG_LOG` (env) | `/data/bridge-debug.log` when `/data` exists | Path for the diagnostic log. |
+
+### Debug log format
+
+`bridge-debug.log` records, per request: `handleStream`, `cachedStream ... hit=`,
+`transparent attempt/status`, `302`, `prefetch start/done`, and connection-cancel events.
+It never includes signed URL queries, Cookies or tokens.
+
+## Diagnostics
+
+On the NAS:
+
+```bash
+tail -n 100 /vol1/1000/docker/fnos-emby-bridge/bridge-debug.log
+```
+
+Typical evidence:
+
+- `cachedStream ... hit=true` — the stream response was served from the 10-minute cache.
+- `stream cancel previous media=...` — a previous 115 upstream connection was cancelled (1.2.5).
+- `transparent attempt=1 status=206` — upstream 115 returned a successful partial response.
+- `302 media=... host=cdnfhnfile.115cdn.net` — client-direct redirect was issued (1.2.7).
+
+With 302 mode the bridge does not see 115 responses; a client-side 403 appears only in the
+player log. Removing `cloud-302` returns to proxy mode immediately.
+
+## Build from source
+
+Requirements: Go 1.24 or newer, Git.
 
 ```bash
 go vet ./...
 go test ./...
-CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -ldflags="-s -w" \
-  -o fnos-emby-bridge ./cmd/fnos-emby-bridge
+CGO_ENABLED=0 GOOS=linux GOARCH=amd64 \
+  go build -ldflags="-s -w" -o fnos-emby-bridge ./cmd/fnos-emby-bridge
 ```
 
-本仓库附带的差异补丁与二进制：
+Tested with Go 1.24.6. The repository also contains the upstream `build.sh` and fpk packaging
+files; GitHub Actions runs `go vet`, `go test` and a full fpk build on every push to `main`
+and publishes a Release when a `v*` tag is pushed.
 
-- [patches/fnos-emby-bridge-1.2.7-cloud-fix.patch](patches/fnos-emby-bridge-1.2.7-cloud-fix.patch)
-- [release/fnos-emby-bridge-1.2.7-linux-amd64](release/fnos-emby-bridge-1.2.7-linux-amd64)
+## Compatibility and limitations
 
-## 排障
+- **Cloud drive:** 115 Cloud Drive (`cloud_storage_type=3`), with fnOS "网盘优先直连播放".
+- **Client:** RodelPlayer 2.2612.22.0 on Windows; other Emby clients may work but are not the
+  primary target of these patches.
+- **Verified:** three consecutive 115 videos on LAN; remote playback via 飞鼠组网 (a mesh VPN)
+  with 302 mode.
+- 115's concurrent connection limit is an account + file rule and cannot be bypassed. In 302
+  mode the bridge cannot serialise the player's connections; if the player opens more than
+  about two connections to the same file, remove `cloud-302` to fall back to proxy mode.
+- No transcoding: playback depends on client-side decoding capability.
+- 115 direct links are bound to User-Agent: do not replace the player User-Agent that produced
+  the link.
+- Changes for Quark/other clouds in 1.2.3 come from the same upstream design and are not the
+  focus of validation here.
 
-- 播放链路日志：容器内 `/data/bridge-debug.log`（宿主机 `/vol1/1000/docker/fnos-emby-bridge/bridge-debug.log`），
-  记录每次 `handleStream`、Range、上游状态、重试、302、`cachedStream hit` 等，不含签名 query/Cookie/token。
-- 修改后先 `go vet ./...` 和 `go test ./...`；`internal/emby` 下有缓存、夸克分块、403 重试、连接取消等回归测试。
+## Troubleshooting
 
-## 已验证范围 & 已知边界
+- **`403 {"message":"115 pmt 3-2"}`** — 115 concurrent connection quota. If 302 mode is on,
+  remove `cloud-302` to use proxy mode (1.2.5 serialises the bridge's upstream connections).
+- **Playback takes several seconds** — first `/v/api/v1/stream` call is slow. Open the item
+  detail page for ~2–3 seconds before pressing play (prefetch). If the detail page did not
+  load, the first request still waits.
+- **Remote playback is slow** — in proxy mode the video goes through the NAS uplink. Enable
+  `cloud-302` and use 飞鼠组网 / Tailscale / WireGuard (or an HTTPS reverse proxy) to reach
+  `:8096`.
+- **`/debug/requests` returns 404** — the endpoint is loopback-only; when the bridge runs in
+  Docker the request comes from the Docker bridge gateway. Use `bridge-debug.log` instead.
 
-- 115 网盘（`cloud_storage_type=3`）
-- 小幻影视 Windows 2.2612.22.0（`RodelPlayer/2.2612.22.0 (Windows NT 10.0.26200; x64)`）
-- 局域网：连续 3 个视频正常；飞鼠组网远程：秒播
-- 115 并发连接配额（账号 + 文件，约 2 条）是网盘侧限制，无法绕过；不要把 302 模式理解为无限制
-- 桥接不转码；能否播放取决于客户端解码能力
-- 其他云盘（夸克等）保留上游原有路径（缓存 + 分块），未经本仓库重点验证
+## Contributing
+
+Issues and pull requests are welcome. Please read [CONTRIBUTING.md](CONTRIBUTING.md) and
+follow the issue templates. Do not include tokens or media URLs in reports.
+
+## License and credits
+
+- Licensed under **GNU GPL-3.0**; see [LICENSE](LICENSE).
+- Based on [frilxy/fnos-emby-bridge](https://github.com/frilxy/fnos-emby-bridge)
+  (GPL-3.0) and [ssabv/fnos-emby-bridge](https://github.com/ssabv/fnos-emby-bridge).
+- Protocol behaviour referenced from the community project
+  [QiaoKes/fntv-electron](https://github.com/QiaoKes/fntv-electron).
+- Thanks to the upstream authors and the fnOS / Emby community.
+
+This is a community project and is not affiliated with fnOS, RodelPlayer, or 115.

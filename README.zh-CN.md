@@ -1,0 +1,233 @@
+# fnos-emby-bridge-rodel
+
+[![Build](https://github.com/valing1837/fnos-emby-bridge-rodel/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/valing1837/fnos-emby-bridge-rodel/actions/workflows/build.yml)
+[![Latest release](https://img.shields.io/github/v/release/valing1837/fnos-emby-bridge-rodel)](https://github.com/valing1837/fnos-emby-bridge-rodel/releases)
+[![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-blue.svg)](LICENSE)
+
+[English](README.md) | **简体中文**
+
+飞牛影视（fnOS）的 Emby 协议桥接优化版，针对 **115 网盘 + 小幻影视（RodelPlayer）** 的播放链路做了修复与优化。
+
+本项目基于 [frilxy/fnos-emby-bridge](https://github.com/frilxy/fnos-emby-bridge) v1.2.2（其 fork 自
+[ssabv/fnos-emby-bridge](https://github.com/ssabv/fnos-emby-bridge)），沿用 GPL-3.0 许可证。
+与飞牛官方、小幻影视官方无关。
+
+## 目录
+
+- [概述](#概述)
+- [背景](#背景)
+- [相对上游的改动](#相对上游的改动)
+- [工作原理](#工作原理)
+- [安装](#安装)
+- [配置](#配置)
+- [诊断](#诊断)
+- [从源码构建](#从源码构建)
+- [兼容性与限制](#兼容性与限制)
+- [故障排查](#故障排查)
+- [贡献](#贡献)
+- [许可证与致谢](#许可证与致谢)
+
+## 概述
+
+本仓库提供一个打过补丁的 `fnos-emby-bridge` 构建，目标是在保持上游 Emby 协议兼容性的同时，
+让 115 网盘在 小幻影视 中的播放稳定、快速地起播。
+
+优化覆盖三个方面：
+
+- **115 播放稳定性** —— 规避 115 并发连接配额导致的 `115 pmt 3-2` 403。
+- **起播速度** —— 隐藏飞牛 `/v/api/v1/stream` 首次取链的等待时间。
+- **远程播放不占 NAS 上行** —— 可选的 302 客户端直连模式，由播放器直接向 115 拉流。
+
+桥接仍可供任何 Emby 兼容客户端使用；本文的验证目标是 Windows 版小幻影视。
+
+## 背景
+
+飞牛影视通过 `stream` 接口把 115 网盘文件作为有时效的直链返回；`fnos-emby-bridge` 再把飞牛接口
+转换成 Emby 协议给第三方播放器。上游桥接采用 NAS 代理转发。在 小幻影视 + 115 网盘 的组合下
+观察到以下问题：
+
+1. **下一集经常 `403 115 pmt 3-2`**
+
+   115 对「同一账号 + 同一文件」的并发连接数有限制（约 2 条活跃连接）。小幻影视的 mpv 一次
+   播放会发出多个 Range 请求（文件头、读 MKV Cues 的尾部 seek、正文），叠加飞牛侧的连接就
+   会超限。等连接释放后再试又正常，所以表现为「重试几次能看，下一集又报错」。
+
+2. **首次起播要等 2.5–3.5 秒**
+
+   首次调用飞牛 `/v/api/v1/stream` 生成 115 直链需要 2.5–3.5 秒，之后 mpv 的尾部 seek 还要
+   1–2 秒。
+
+3. **远程播放占用家庭上行**
+
+   上游代理模式下流量是「115 → NAS → 播放器」。飞牛自己的 App/网页走的是 302 直连，播放器
+   直接连 115。本项目给桥接补了可选的对等模式。
+
+更多测量与实现细节见 [docs/115-optimization.md](docs/115-optimization.md)。
+
+## 相对上游的改动
+
+| 版本 | 改动 |
+|---|---|
+| 1.2.3 | `cachedStream` 缓存飞牛 `stream` 响应 10 分钟（对齐 fntv-electron 的 `GetStreamCached`），多个 Range 请求复用一条直链；夸克分块每次最多 10MiB，写 206 之前先检查上游状态 |
+| 1.2.4 | 403/408/429/5xx 退避重试（1s/2s/4s，最多 4 次）；新增 `/data/bridge-debug.log` 诊断日志（不含签名 URL/Cookie/token） |
+| 1.2.5 | 115 的新 Range 请求会取消同一条目的旧上游连接，同一时刻只占一条 115 连接 |
+| 1.2.6 | 详情页 `/Items/{id}` / `PlaybackInfo` 异步预取 `stream` 响应，点播放直接命中缓存 |
+| 1.2.7 | 可选的 **115 客户端直连（302）模式**：用播放器自己的 User-Agent 去飞牛取链，返回 `302 Location: <115直链>`，播放器直接向 115 拉流 |
+
+完整记录见 [CHANGELOG.md](CHANGELOG.md)。
+
+## 工作原理
+
+默认 **代理模式**（1.2.5 起）：
+
+```text
+小幻影视 ──HTTP──> fnos-emby-bridge :8096 ──HTTPS──> 115 CDN
+                        │
+                        └─ 同一时刻只保留同一条目的一条上游连接
+```
+
+可选的 **115 客户端直连模式**（1.2.7，由 `/data/cloud-302` 开关控制）：
+
+```text
+小幻影视 ──HTTP──> fnos-emby-bridge :8096 ──302──> 115 CDN
+                                                     ▲
+                          播放器直接从 115 拉流 ────┘
+```
+
+302 模式下桥接只处理元数据和重定向，视频字节由播放器从 115 直接下载。115 直链严格绑定
+请求时的 User-Agent：桥接因此用播放器的 `User-Agent`（小幻影视发送
+`RodelPlayer/2.2612.22.0 (...)`）去调飞牛 `stream`，而不是使用固定的 UA。
+
+## 安装
+
+### Docker（替换二进制，实测部署方式）
+
+实测部署是一个直接运行挂载目录内二进制的 Alpine 容器：
+
+| 配置 | 值 |
+|---|---|
+| 容器名 | `fnos-emby-bridge` |
+| 镜像 | `alpine:3.20` |
+| 启动命令 | `/data/bridge` |
+| 宿主目录 | `/vol1/1000/docker/fnos-emby-bridge` → `/data` |
+| 端口 | `8096` |
+| 重启策略 | `always` |
+| 环境变量 | `FNOS_BASE` `FNOS_USER` `FNOS_PASS` `ADMIN_USER` `ADMIN_PASS` `PORT` `HOST` `CONFIG_PATH` |
+
+升级步骤：
+
+```bash
+cd /vol1/1000/docker/fnos-emby-bridge
+cp -p bridge bridge.bak.$(date +%Y%m%d-%H%M%S)
+
+# 从 GitHub Release 下载 linux-amd64 附件并保存为 bridge.new
+# https://github.com/valing1837/fnos-emby-bridge-rodel/releases/download/v1.2.7/fnos-emby-bridge-1.2.7-linux-amd64
+chmod 755 bridge.new
+mv bridge.new bridge
+
+sudo docker restart fnos-emby-bridge
+```
+
+开启 115 客户端直连模式：
+
+```bash
+touch /vol1/1000/docker/fnos-emby-bridge/cloud-302
+```
+
+回退到代理模式：
+
+```bash
+rm /vol1/1000/docker/fnos-emby-bridge/cloud-302
+```
+
+开关在下一次请求时生效，无需重启容器。
+
+### 其他部署方式
+
+上游的构建脚本和 fpk 打包结构保持不变。原始 fnOS/fpk 文档及环境变量见
+[docs/UPSTREAM_README.md](docs/UPSTREAM_README.md)。
+
+## 配置
+
+标准桥接环境变量与上游一致；本项目新增两项：
+
+| 配置 | 默认值 | 说明 |
+|---|---|---|
+| `/data/cloud-302`（文件） | 不存在 → 代理模式 | 文件存在即启用 115 客户端直连（302）模式；`/data` 是桥接数据目录的挂载点 |
+| `CLOUD_302`（环境变量） | 未设置 | `1`/`true` 开启，`0`/`false` 关闭，优先级高于文件 |
+| `BRIDGE_DEBUG_LOG`（环境变量） | `/data` 存在时默认 `/data/bridge-debug.log` | 诊断日志路径 |
+
+### 诊断日志格式
+
+`bridge-debug.log` 按请求记录：`handleStream`、`cachedStream ... hit=`、
+`transparent attempt/status`、`302`、`prefetch start/done` 及连接取消事件。
+不含签名 URL 的 query、Cookie 或 token。
+
+## 诊断
+
+在 NAS 上查看：
+
+```bash
+tail -n 100 /vol1/1000/docker/fnos-emby-bridge/bridge-debug.log
+```
+
+典型日志：
+
+- `cachedStream ... hit=true` —— 命中了 10 分钟的 stream 响应缓存。
+- `stream cancel previous media=...` —— 已取消同一条目的旧 115 上游连接（1.2.5）。
+- `transparent attempt=1 status=206` —— 115 直链返回正常的部分内容响应。
+- `302 media=... host=cdnfhnfile.115cdn.net` —— 已发出客户端直连重定向（1.2.7）。
+
+302 模式下桥接看不到 115 的响应；客户端侧的 403 只会出现在播放器日志里。删除
+`cloud-302` 即立即回到代理模式。
+
+## 从源码构建
+
+要求：Go 1.24 或更高、Git。
+
+```bash
+go vet ./...
+go test ./...
+CGO_ENABLED=0 GOOS=linux GOARCH=amd64 \
+  go build -ldflags="-s -w" -o fnos-emby-bridge ./cmd/fnos-emby-bridge
+```
+
+使用 Go 1.24.6 验证通过。仓库保留上游 `build.sh` 及 fpk 打包文件；GitHub Actions 在每次
+push 到 `main` 时执行 `go vet`、`go test` 和 fpk 构建，push `v*` tag 时自动发布 Release。
+
+## 兼容性与限制
+
+- **网盘**：115 网盘（`cloud_storage_type=3`），配合飞牛的「网盘优先直连播放」。
+- **客户端**：Windows 小幻影视 2.2612.22.0；其他 Emby 客户端可能可用，但不是本补丁的目标。
+- **已验证**：局域网连续 3 个 115 视频；飞鼠组网远程，302 模式秒播。
+- 115 的并发连接限制是「账号 + 文件」规则，无法绕过。302 模式下桥接无法串行化播放器的
+  连接；如果播放器对同一文件开了超过约 2 条连接，删除 `cloud-302` 回到代理模式。
+- 不转码：能否播放取决于客户端解码能力。
+- 115 直链绑定 User-Agent，不要更换取链时使用的 User-Agent。
+- 1.2.3 中夸克等其他云盘的改动沿用上游设计，不是本仓库的重点验证对象。
+
+## 故障排查
+
+- **`403 {"message":"115 pmt 3-2"}`** —— 115 并发连接配额。若 302 模式开启，删除
+  `cloud-302` 回到代理模式（1.2.5 的串行化会生效）。
+- **播放要等几秒** —— 首次 `/v/api/v1/stream` 较慢。先打开条目详情页 2–3 秒再点播放
+  （利用预取）；若没经过详情页，首次请求仍会等待。
+- **远程播放慢** —— 代理模式下视频经过 NAS 上行。启用 `cloud-302`，并用飞鼠组网 /
+  Tailscale / WireGuard（或 HTTPS 反代）连到 `:8096`。
+- **`/debug/requests` 返回 404** —— 该端点仅限 loopback；Docker 里请求来自 Docker 网关。
+  请改用 `bridge-debug.log`。
+
+## 贡献
+
+欢迎提交 Issue 和 Pull Request。请阅读 [CONTRIBUTING.md](CONTRIBUTING.md) 并使用 Issue 模板。
+报告问题时请勿附带 token 或带签名的媒体 URL。
+
+## 许可证与致谢
+
+- 许可证：**GNU GPL-3.0**，见 [LICENSE](LICENSE)。
+- 基于 [frilxy/fnos-emby-bridge](https://github.com/frilxy/fnos-emby-bridge)（GPL-3.0）和
+  [ssabv/fnos-emby-bridge](https://github.com/ssabv/fnos-emby-bridge)。
+- 协议行为参考社区项目 [QiaoKes/fntv-electron](https://github.com/QiaoKes/fntv-electron)。
+- 感谢上游作者及 fnOS / Emby 社区。
+
+本项目为社区项目，与 fnOS、小幻影视、115 官方无关。
