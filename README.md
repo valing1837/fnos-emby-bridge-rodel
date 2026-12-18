@@ -19,6 +19,7 @@ licensed under GPL-3.0. It is not affiliated with fnOS or RodelPlayer.
 - [Changes since upstream](#changes-since-upstream)
 - [How it works](#how-it-works)
 - [Installation](#installation)
+- [Client connection after installation](#client-connection-after-installation)
 - [Configuration](#configuration)
 - [Diagnostics](#diagnostics)
 - [Build from source](#build-from-source)
@@ -193,6 +194,20 @@ are preserved.
 Release assets: `fnos-emby-bridge-<version>.fpk` (fnOS App),
 `fnos-emby-bridge-<version>-linux-amd64` (Docker binary),
 `fnos-emby-bridge-<version>-cloud-fix.patch` (source diff) and `SHA256SUMS`.
+
+## Client connection after installation
+
+After the FPK installation completes, add the bridge as an Emby server in 小幻影视 (or another
+Emby-compatible client):
+
+- **Server address:** `http://<NAS_IP>:8096`
+- **Username / password:** your **fnOS account** and password (the same account used in the
+  install wizard). This is not the bridge admin account.
+- The **bridge admin account** from the wizard is only for the configuration page
+  `http://<NAS_IP>:8096/admin`.
+- For remote playback, replace `<NAS_IP>` with the address assigned by 飞鼠组网 / Tailscale /
+  WireGuard or your HTTPS reverse proxy.
+
 
 ## Configuration
 
