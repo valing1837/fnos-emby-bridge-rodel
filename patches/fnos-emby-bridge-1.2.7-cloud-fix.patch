@@ -1,0 +1,947 @@
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index 22c8b09..0c90d00 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -3,6 +3,47 @@
+ 本项目（**Emby Bridge**）的版本历史。每个版本的改动都附带**实机验证依据**
+ （客户端日志 / 官方 API 文档）。
+ 
++## 1.2.7
++
++- 新增 115 客户端直连（302）模式：`handleStream` 用客户端 mpv 的 User-Agent 去飞牛
++  `stream` 取链（实测 115 直链严格绑定 UA，换 UA 必 403），然后返回
++  `302 Location: <115直链>`，由客户端直接向 115 拉流，远程播放不占 NAS 上行。
++- 开关：容器 `/data/cloud-302` 文件存在即启用（宿主机
++  `/vol1/1000/docker/fnos-emby-bridge/cloud-302`），删文件即回退代理，无需重启；
++  也可用环境变量 `CLOUD_302=1/0`。
++- 记住每个用户最近一次播放的 mpv UA，详情页预取时优先用它，保证 302 模式也能
++  命中缓存。
++
++## 1.2.6
++
++- 详情页（`/Items/{id}`）与 `PlaybackInfo` 阶段异步预取飞牛 `/v/api/v1/stream`
++  响应并写入缓存；首次播放不再在 `handleStream` 里等 fnOS 生成 115 直链
++  （实测 2.5–3.5 秒），点播放可直接命中缓存。
++
++## 1.2.5
++
++- 115 对「账号 + 文件」同时只允许约 2 条活跃连接，第 3 条返回
++  `403 {"message":"115 pmt 3-2"}`。小幻影视的 mpv 起播会同时发多个 Range 请求，
++  再加上 fnOS 侧的连接就会超限。现在 115 的新 Range 请求到来时，桥接取消同一
++  条目的旧上游连接，保证同一时刻只占一条 115 连接（旧请求由播放器 seek 丢弃）。
++- 1.2.4 的 403 退避重试保留作为兜底。
++
++## 1.2.4
++
++- 播放：115 等网盘的 seek Range 请求偶尔返回 403，几秒后同一请求会恢复。
++  `serveTransparent` 现在在上游 403/408/429/5xx 时退避重试（1s/2s/4s，
++  最多 4 次尝试），重试发生在写客户端响应头之前。
++- 诊断：播放链路写入 `/data/bridge-debug.log`（Range、上游状态码、重试、
++  直链主机名，不含签名 query/Cookie/token），用于继续排查 115 403。
++
++## 1.2.3
++
++- 播放：缓存飞牛 `/v/api/v1/stream` 响应 10 分钟（对齐 fntv-electron 的
++  `GetStreamCached`），mpv 的多个 Range 请求复用同一条网盘直链，避免 115 等
++  网盘把短时间内的连续取链判成并发下载而返回 403。
++- 播放：夸克分块代理每个客户端 Range 请求最多回 10MiB（对齐 fntv-electron 的
++  `serveMPVRangeSimple`）；上游错误在写 206 响应头之前原样返回。
++
+ ## 1.2.2
+ 
+ - 应用正式更名为 **Emby Bridge**，统一应用中心、桌面入口、后台页面及协议产品名称。应用 ID 和配置保持不变。
+diff --git a/fpk/fnos-emby-bridge/manifest b/fpk/fnos-emby-bridge/manifest
+index 4a7f111..0da2762 100644
+--- a/fpk/fnos-emby-bridge/manifest
++++ b/fpk/fnos-emby-bridge/manifest
+@@ -1,5 +1,5 @@
+ appname               = fnos-emby-bridge
+-version               = 1.2.2
++version               = 1.2.7
+ display_name          = Emby Bridge
+ desc                  = 把飞牛影视（fnOS）媒体库以 Emby 协议暴露出来，供 Infuse、VidHub、Yamby、小幻影视、爆米花等第三方客户端直接连接与播放。社区维护版，已修复一批客户端兼容问题。不做转码，播放取决于客户端解码能力。
+ platform              = x86
+@@ -11,4 +11,4 @@ desktop_uidir         = ui
+ desktop_applaunchname = fnos-emby-bridge.Application
+ service_port          = 8096
+ ctl_stop              = true
+-changelog             = 1.2.2：应用正式更名为 Emby Bridge，应用 ID 与配置保持不变。
++changelog             = 1.2.7：新增 115 客户端直连（302）模式（/data/cloud-302 文件开关），用客户端 UA 取链；远程播放可绕过 NAS 上行。
+diff --git a/internal/emby/bridge_test.go b/internal/emby/bridge_test.go
+index c17baba..9382a32 100644
+--- a/internal/emby/bridge_test.go
++++ b/internal/emby/bridge_test.go
+@@ -1045,6 +1045,130 @@ func parseTestRange(rangeHdr string, total int64) (int64, int64) {
+ 	return start, end
+ }
+ 
++// 网盘直链的 stream 响应必须被缓存：mpv 起播会连发多个 Range 请求，
++// 若每个请求都重新向飞牛要直链，115 等网盘会把短时间内的多次取链当成
++// 并发下载而返回 403（见 fntv-electron 的 GetStreamCached）。
++func TestStreamResponseCachedAcrossRangeRequests(t *testing.T) {
++	cdnMux := http.NewServeMux()
++	cdnMux.HandleFunc("GET /mock-cdn/a.mp4", func(w http.ResponseWriter, r *http.Request) {
++		buf := make([]byte, 4096)
++		for i := range buf {
++			buf[i] = byte(i % 256)
++		}
++		start, end := parseTestRange(r.Header.Get("Range"), int64(len(buf)))
++		w.Header().Set("Content-Type", "video/mp4")
++		w.Header().Set("Content-Range", fmt.Sprintf("bytes %d-%d/%d", start, end, len(buf)))
++		w.Header().Set("Content-Length", fmt.Sprint(end-start+1))
++		w.WriteHeader(http.StatusPartialContent)
++		_, _ = w.Write(buf[start : end+1])
++	})
++	cdnSrv := httptest.NewServer(cdnMux)
++	defer cdnSrv.Close()
++
++	fnMux := mock.NewHandler(true, cdnSrv.URL)
++	var streamCalls int64
++	fnSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
++		if r.Method == http.MethodPost && r.URL.Path == "/v/api/v1/stream" {
++			atomic.AddInt64(&streamCalls, 1)
++		}
++		fnMux.ServeHTTP(w, r)
++	}))
++	defer fnSrv.Close()
++
++	client := fn.NewClient(fnSrv.URL)
++	_ = client.Login(t.Context(), "u", fn.SHA256Hex("p"))
++	h := emby.NewHandler(client, "fnos-test", "127.0.0.1:8096")
++	h.AllowAnonymous = true
++	bridge := httptest.NewServer(h.Routes())
++	defer bridge.Close()
++
++	for i := 0; i < 3; i++ {
++		req, _ := http.NewRequest("GET", bridge.URL+"/Videos/fv_001/Stream?api_key=k", nil)
++		req.Header.Set("Range", fmt.Sprintf("bytes=%d-%d", i*100, i*100+99))
++		resp, err := http.DefaultClient.Do(req)
++		if err != nil {
++			t.Fatalf("request %d: %v", i, err)
++		}
++		body, _ := io.ReadAll(resp.Body)
++		resp.Body.Close()
++		if resp.StatusCode != http.StatusPartialContent {
++			t.Fatalf("request %d status=%d", i, resp.StatusCode)
++		}
++		if len(body) != 100 {
++			t.Fatalf("request %d got %d bytes", i, len(body))
++		}
++	}
++	if got := atomic.LoadInt64(&streamCalls); got != 1 {
++		t.Fatalf("stream API called %d times for 3 Range requests; want 1 (cached)", got)
++	}
++}
++
++// 夸克分块代理每次最多回 10MiB（对齐 fntv-electron serveMPVRangeSimple）：
++// 客户端请求 0- 时只返回第一段，拿完后由客户端继续请求下一段。
++func TestChunkedResponseCappedAt10MiB(t *testing.T) {
++	const total = 12*1024*1024 + 123
++	data := make([]byte, total)
++	for i := range data {
++		data[i] = byte(i)
++	}
++	cdnMux := http.NewServeMux()
++	cdnMux.HandleFunc("GET /mock-cdn/a.mp4", func(w http.ResponseWriter, r *http.Request) {
++		start, end := parseTestRange(r.Header.Get("Range"), int64(len(data)))
++		w.Header().Set("Content-Type", "video/mp4")
++		w.Header().Set("Content-Range", fmt.Sprintf("bytes %d-%d/%d", start, end, len(data)))
++		w.Header().Set("Content-Length", fmt.Sprint(end-start+1))
++		w.WriteHeader(http.StatusPartialContent)
++		_, _ = w.Write(data[start : end+1])
++	})
++	cdnSrv := httptest.NewServer(cdnMux)
++	defer cdnSrv.Close()
++
++	fnSrv := httptest.NewServer(mock.NewHandler(true, cdnSrv.URL))
++	defer fnSrv.Close()
++
++	client := fn.NewClient(fnSrv.URL)
++	_ = client.Login(t.Context(), "u", fn.SHA256Hex("p"))
++	h := emby.NewHandler(client, "fnos-test", "127.0.0.1:8096")
++	h.AllowAnonymous = true
++	bridge := httptest.NewServer(h.Routes())
++	defer bridge.Close()
++
++	// 第一次：开放 Range 只回 10MiB
++	req, _ := http.NewRequest("GET", bridge.URL+"/Videos/fv_001/Stream?api_key=k", nil)
++	req.Header.Set("Range", "bytes=0-")
++	resp, err := http.DefaultClient.Do(req)
++	if err != nil {
++		t.Fatalf("first request: %v", err)
++	}
++	body, _ := io.ReadAll(resp.Body)
++	resp.Body.Close()
++	if resp.StatusCode != http.StatusPartialContent {
++		t.Fatalf("first status=%d", resp.StatusCode)
++	}
++	if len(body) != 10*1024*1024 {
++		t.Fatalf("first response len=%d want=%d", len(body), 10*1024*1024)
++	}
++	if got, want := resp.Header.Get("Content-Range"), fmt.Sprintf("bytes 0-%d/%d", 10*1024*1024-1, total); got != want {
++		t.Fatalf("first Content-Range=%q want=%q", got, want)
++	}
++
++	// 第二次：从 10MiB 处继续，拿到剩余部分
++	req2, _ := http.NewRequest("GET", bridge.URL+"/Videos/fv_001/Stream?api_key=k", nil)
++	req2.Header.Set("Range", fmt.Sprintf("bytes=%d-", 10*1024*1024))
++	resp2, err := http.DefaultClient.Do(req2)
++	if err != nil {
++		t.Fatalf("second request: %v", err)
++	}
++	body2, _ := io.ReadAll(resp2.Body)
++	resp2.Body.Close()
++	if resp2.StatusCode != http.StatusPartialContent {
++		t.Fatalf("second status=%d", resp2.StatusCode)
++	}
++	if want := total - 10*1024*1024; len(body2) != want {
++		t.Fatalf("second response len=%d want=%d", len(body2), want)
++	}
++}
++
+ // --- helpers ---
+ 
+ func getJSON(t *testing.T, url string) []byte {
+diff --git a/internal/emby/cache.go b/internal/emby/cache.go
+index 0c80fdc..08a8738 100644
+--- a/internal/emby/cache.go
++++ b/internal/emby/cache.go
+@@ -84,3 +84,11 @@ func (c *ttlCache) Clear() {
+ 	c.items = map[string]cacheItem{}
+ 	c.mu.Unlock()
+ }
++
++// Has 报告 key 是否有未过期的缓存值（仅用于诊断日志）。
++func (c *ttlCache) Has(key string) bool {
++	c.mu.Lock()
++	defer c.mu.Unlock()
++	it, ok := c.items[key]
++	return ok && time.Now().Before(it.expires)
++}
+diff --git a/internal/emby/cloudDirect.go b/internal/emby/cloudDirect.go
+index 43239d3..84768e6 100644
+--- a/internal/emby/cloudDirect.go
++++ b/internal/emby/cloudDirect.go
+@@ -8,6 +8,7 @@ import (
+ 	"strconv"
+ 	"strings"
+ 	"sync"
++	"time"
+ 
+ 	"fnos-emby-bridge/internal/fn"
+ )
+@@ -87,6 +88,7 @@ func probeFileSize(ctx context.Context, client *http.Client, url string, headers
+ // serveCloudDirect 处理云盘直链请求：按 cloud_type 选择 115 限速 / 夸克分块 / 透明代理。
+ func (h *Handler) serveCloudDirect(w http.ResponseWriter, r *http.Request, direct *fn.DirectLinkInfo) {
+ 	client := h.cloudClient()
++	streamDebugf("cloudDirect cloud=%d host=%s range=%q", direct.CloudType, urlHostOnly(direct.URL), r.Header.Get("Range"))
+ 
+ 	// 拼装上游请求头：cookie + UA（来自飞牛 stream 响应 header，非写死 trim_player）
+ 	upHeaders := map[string]string{}
+@@ -112,8 +114,10 @@ func (h *Handler) serveCloudDirect(w http.ResponseWriter, r *http.Request, direc
+ 	h.serveTransparent(w, r, direct, client, upHeaders)
+ }
+ 
+-// serveChunked 夸克网盘"边下边播"：按 10MiB 固定分块请求上游，串行回写。
+-// 复刻 fntv-electron cloud.go serveMPVRangeSimple。
++// serveChunked 夸克网盘"边下边播"：每个客户端 Range 请求最多向上游取 10MiB。
++// 复刻 fntv-electron cloud.go serveMPVRangeSimple：一次只回一小段，mpv 拿完
++// 再请求下一段，直链不会被一整部电影长时间占用（长连接在直链过期/风控时会
++// 中途断流）。客户端明确要求更小的区间时按客户端区间返回。
+ func (h *Handler) serveChunked(w http.ResponseWriter, r *http.Request, direct *fn.DirectLinkInfo, client *http.Client, upHeaders map[string]string) {
+ 	// 1) 探测总大小（先查缓存）；探测失败（上游不给 206，常见于风控）退化为透明透传
+ 	size := cachedFileSize(direct.URL)
+@@ -127,44 +131,26 @@ func (h *Handler) serveChunked(w http.ResponseWriter, r *http.Request, direct *f
+ 		storeFileSize(direct.URL, size)
+ 	}
+ 
+-	// 2) 解析客户端 Range
++	// 2) 解析客户端 Range，并把单次响应限制在 10MiB 内
+ 	start, end, ok := parseClientRange(r.Header.Get("Range"), size)
+ 	if !ok || start >= size {
+ 		w.Header().Set("Content-Range", fmt.Sprintf("bytes */%d", size))
+ 		w.WriteHeader(http.StatusRequestedRangeNotSatisfiable)
+ 		return
+ 	}
+-
+-	// 3) 客户端请求的分块内，串行取上游 10MiB 子块并流式回写
+-	w.Header().Set("Content-Type", "application/octet-stream")
+-	w.Header().Set("Accept-Ranges", "bytes")
+-	w.Header().Set("Content-Range", fmt.Sprintf("bytes %d-%d/%d", start, end, size))
+-	w.Header().Set("Content-Length", strconv.FormatInt(end-start+1, 10))
+-	w.Header().Set("Access-Control-Allow-Origin", "*")
+-	w.WriteHeader(http.StatusPartialContent)
+-	if f, ok := w.(http.Flusher); ok {
+-		f.Flush()
++	if maxEnd := start + chunkSize - 1; end > maxEnd {
++		end = maxEnd
+ 	}
+-
+-	// 串行搬运 [start, end]，每次上游请求 10MiB
+-	for off := start; off <= end; {
+-		chunkEnd := off + chunkSize - 1
+-		if chunkEnd > end {
+-			chunkEnd = end
+-		}
+-		if !h.serveChunk(w, r, direct, client, upHeaders, off, chunkEnd) {
+-			return
+-		}
+-		off = chunkEnd + 1
++	if end >= size {
++		end = size - 1
+ 	}
+-}
+ 
+-// serveChunk 取上游 [start,end] 一段，流式写到 w。客户端断开时返回 false 终止。
+-func (h *Handler) serveChunk(w http.ResponseWriter, r *http.Request, direct *fn.DirectLinkInfo, client *http.Client, upHeaders map[string]string, start, end int64) bool {
++	// 3) 只向上游请求这一小段；拿到上游状态后再写客户端响应头，
++	//    避免上游 403 时已经先写了 206 头、错误信息混进媒体流。
+ 	req, err := http.NewRequestWithContext(r.Context(), http.MethodGet, direct.URL, nil)
+ 	if err != nil {
+ 		http.Error(w, err.Error(), http.StatusBadGateway)
+-		return false
++		return
+ 	}
+ 	for k, v := range upHeaders {
+ 		req.Header.Set(k, v)
+@@ -173,95 +159,157 @@ func (h *Handler) serveChunk(w http.ResponseWriter, r *http.Request, direct *fn.
+ 
+ 	resp, err := client.Do(req)
+ 	if err != nil {
+-		// 客户端断开（context canceled）或上游瞬断
+ 		if r.Context().Err() != nil {
+-			return false
++			return // 客户端断开
+ 		}
+ 		http.Error(w, "upstream error: "+err.Error(), http.StatusBadGateway)
+-		return false
++		return
+ 	}
+ 	defer resp.Body.Close()
+ 
+-	// 200（忽略 Range）时按请求偏移裁剪：先丢 start 字节，再只拷贝需要长度
+ 	switch resp.StatusCode {
+ 	case http.StatusPartialContent:
++		ct := resp.Header.Get("Content-Type")
++		if ct == "" {
++			ct = "application/octet-stream"
++		}
++		w.Header().Set("Content-Type", ct)
++		w.Header().Set("Accept-Ranges", "bytes")
++		w.Header().Set("Content-Range", fmt.Sprintf("bytes %d-%d/%d", start, end, size))
++		w.Header().Set("Content-Length", strconv.FormatInt(end-start+1, 10))
++		w.Header().Set("Access-Control-Allow-Origin", "*")
++		w.WriteHeader(http.StatusPartialContent)
++		_, _ = io.Copy(w, resp.Body)
+ 	case http.StatusOK:
+-	default:
+-		http.Error(w, fmt.Sprintf("upstream status %d", resp.StatusCode), http.StatusBadGateway)
+-		return false
+-	}
+-
+-	if f, ok := w.(http.Flusher); ok {
+-		f.Flush()
+-	}
+-	if resp.StatusCode == http.StatusOK {
+-		// 上游无视 Range 返回全量：丢弃 [0, start) 后只写 want 字节
+-		if _, err = io.CopyN(io.Discard, resp.Body, start); err != nil {
+-			return false
++		// 上游无视 Range 返回全量：丢弃 [0, start) 后只写请求区间
++		w.Header().Set("Content-Type", "application/octet-stream")
++		w.Header().Set("Accept-Ranges", "bytes")
++		w.Header().Set("Content-Range", fmt.Sprintf("bytes %d-%d/%d", start, end, size))
++		w.Header().Set("Content-Length", strconv.FormatInt(end-start+1, 10))
++		w.Header().Set("Access-Control-Allow-Origin", "*")
++		w.WriteHeader(http.StatusPartialContent)
++		if _, err := io.CopyN(io.Discard, resp.Body, start); err != nil {
++			return
+ 		}
+-		_, err = io.CopyN(w, resp.Body, end-start+1)
+-	} else {
+-		_, err = io.Copy(w, resp.Body)
+-	}
+-	if err != nil {
+-		if r.Context().Err() != nil {
+-			return false // 客户端断开
++		_, _ = io.CopyN(w, resp.Body, end-start+1)
++	default:
++		// 上游 403/404/5xx 原样透传，便于客户端重试
++		body, _ := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
++		if ct := resp.Header.Get("Content-Type"); ct != "" {
++			w.Header().Set("Content-Type", ct)
+ 		}
+-		// 透传错误
+-		return false
+-	}
+-	if f, ok := w.(http.Flusher); ok {
+-		f.Flush()
++		w.WriteHeader(resp.StatusCode)
++		_, _ = w.Write(body)
+ 	}
+-	return true
+ }
+ 
+-// serveTransparent 阿里/百度/123 云盘透明代理：带 Range 直连上游，302 最多 3 跳跟随。
+-func (h *Handler) serveTransparent(w http.ResponseWriter, r *http.Request, direct *fn.DirectLinkInfo, client *http.Client, upHeaders map[string]string) {
+-	req, err := http.NewRequestWithContext(r.Context(), http.MethodGet, direct.URL, nil)
++// retryableUpstreamStatus 判断上游状态是否值得短暂退避后重试。
++// 115 等网盘偶尔会在 seek Range 请求上返回 403/429，几秒后同一请求就恢复。
++func retryableUpstreamStatus(code int) bool {
++	switch code {
++	case http.StatusForbidden, http.StatusRequestTimeout, http.StatusTooManyRequests,
++		http.StatusInternalServerError, http.StatusBadGateway,
++		http.StatusServiceUnavailable, http.StatusGatewayTimeout:
++		return true
++	}
++	return false
++}
++
++// doTransparentAttempt 发一次上游请求并跟随最多 cloudRedirectMaxHops 跳 302。
++func doTransparentAttempt(ctx context.Context, client *http.Client, targetURL, rangeHdr string, upHeaders map[string]string) (*http.Response, error) {
++	req, err := http.NewRequestWithContext(ctx, http.MethodGet, targetURL, nil)
+ 	if err != nil {
+-		http.Error(w, err.Error(), http.StatusBadGateway)
+-		return
++		return nil, err
+ 	}
+ 	for k, v := range upHeaders {
+ 		req.Header.Set(k, v)
+ 	}
+-	if rangeHdr := r.Header.Get("Range"); rangeHdr != "" {
++	if rangeHdr != "" {
+ 		req.Header.Set("Range", rangeHdr)
+ 	}
+-
+ 	for i := 0; i < cloudRedirectMaxHops; i++ {
+ 		resp, err := client.Do(req)
+ 		if err != nil {
+-			if r.Context().Err() != nil {
+-				return
+-			}
+-			http.Error(w, err.Error(), http.StatusBadGateway)
+-			return
++			return nil, err
+ 		}
+ 		if resp.StatusCode >= 300 && resp.StatusCode < 400 {
+ 			loc := resp.Header.Get("Location")
+ 			resp.Body.Close()
+ 			if loc == "" {
+-				http.Error(w, "302 with no Location", http.StatusBadGateway)
+-				return
++				return nil, fmt.Errorf("302 with no Location")
+ 			}
+ 			if strings.HasPrefix(loc, "/") {
+ 				loc = req.URL.Scheme + "://" + req.URL.Host + loc
+ 			}
+-			req, err = http.NewRequestWithContext(r.Context(), http.MethodGet, loc, nil)
++			req, err = http.NewRequestWithContext(ctx, http.MethodGet, loc, nil)
+ 			if err != nil {
+-				http.Error(w, err.Error(), http.StatusBadGateway)
+-				return
++				return nil, err
+ 			}
+ 			for k, v := range upHeaders {
+ 				req.Header.Set(k, v)
+ 			}
+-			if rangeHdr := r.Header.Get("Range"); rangeHdr != "" {
++			if rangeHdr != "" {
+ 				req.Header.Set("Range", rangeHdr)
+ 			}
+ 			continue
+ 		}
++		return resp, nil
++	}
++	return nil, fmt.Errorf("too many redirects")
++}
++
++// serveTransparent 阿里/百度/123/115 云盘透明代理：带 Range 直连上游，302 最多 3 跳跟随。
++// 上游 403/429/5xx 时短暂退避重试（1s/2s/4s）；重试发生在写客户端响应头之前。
++func (h *Handler) serveTransparent(w http.ResponseWriter, r *http.Request, direct *fn.DirectLinkInfo, client *http.Client, upHeaders map[string]string) {
++	rangeHdr := r.Header.Get("Range")
++	streamDebugf("transparent start cloud=%d host=%s range=%q", direct.CloudType, urlHostOnly(direct.URL), rangeHdr)
++
++	const maxAttempts = 4
++	delays := []time.Duration{time.Second, 2 * time.Second, 4 * time.Second}
++	var lastStatus int
++	var lastBody []byte
++	var lastContentType string
++
++	for attempt := 0; attempt < maxAttempts; attempt++ {
++		resp, err := doTransparentAttempt(r.Context(), client, direct.URL, rangeHdr, upHeaders)
++		if err != nil {
++			if r.Context().Err() != nil {
++				streamDebugf("transparent canceled err=%v", err)
++				return
++			}
++			if attempt < maxAttempts-1 {
++				streamDebugf("transparent attempt=%d err=%v wait=%s", attempt+1, err, delays[attempt])
++				select {
++				case <-time.After(delays[attempt]):
++				case <-r.Context().Done():
++					return
++				}
++				continue
++			}
++			streamDebugf("transparent attempt=%d err=%v giving_up", attempt+1, err)
++			http.Error(w, err.Error(), http.StatusBadGateway)
++			return
++		}
++		streamDebugf("transparent attempt=%d status=%d range=%q", attempt+1, resp.StatusCode, rangeHdr)
++
++		if retryableUpstreamStatus(resp.StatusCode) && attempt < maxAttempts-1 {
++			body, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
++			resp.Body.Close()
++			lastStatus, lastBody, lastContentType = resp.StatusCode, body, resp.Header.Get("Content-Type")
++			streamDebugf("transparent attempt=%d retryable status=%d body=%q wait=%s", attempt+1, resp.StatusCode, string(body), delays[attempt])
++			select {
++			case <-time.After(delays[attempt]):
++			case <-r.Context().Done():
++				return
++			}
++			continue
++		}
++		if resp.StatusCode != http.StatusPartialContent && resp.StatusCode != http.StatusOK {
++			body, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
++			resp.Body.Close()
++			lastStatus, lastBody, lastContentType = resp.StatusCode, body, resp.Header.Get("Content-Type")
++			break
++		}
+ 		for _, k := range []string{"Content-Type", "Content-Length", "Accept-Ranges", "Content-Range"} {
+ 			if v := resp.Header.Get(k); v != "" {
+ 				w.Header().Set(k, v)
+@@ -271,9 +319,19 @@ func (h *Handler) serveTransparent(w http.ResponseWriter, r *http.Request, direc
+ 		w.WriteHeader(resp.StatusCode)
+ 		_, _ = io.Copy(w, resp.Body)
+ 		resp.Body.Close()
++		streamDebugf("transparent done status=%d range=%q", resp.StatusCode, rangeHdr)
+ 		return
+ 	}
+-	http.Error(w, "too many redirects", http.StatusBadGateway)
++
++	if lastStatus == 0 {
++		lastStatus = http.StatusBadGateway
++	}
++	if lastContentType != "" {
++		w.Header().Set("Content-Type", lastContentType)
++	}
++	w.WriteHeader(lastStatus)
++	_, _ = w.Write(lastBody)
++	streamDebugf("transparent giving_up status=%d body=%q", lastStatus, string(lastBody))
+ }
+ 
+ // cloudClient 返回流式 http.Client（Timeout=0 适配长连接）。
+diff --git a/internal/emby/clouddirect_retry_test.go b/internal/emby/clouddirect_retry_test.go
+new file mode 100644
+index 0000000..86c4011
+--- /dev/null
++++ b/internal/emby/clouddirect_retry_test.go
+@@ -0,0 +1,90 @@
++package emby
++
++import (
++	"context"
++	"net/http"
++	"net/http/httptest"
++	"sync/atomic"
++	"testing"
++
++	"fnos-emby-bridge/internal/fn"
++)
++
++// 115 等网盘偶尔在 seek Range 上返回 403，几百毫秒到几秒后同一请求又恢复。
++// serveTransparent 必须退避重试，且在重试成功前不能先写客户端响应头。
++func TestServeTransparentRetries403(t *testing.T) {
++	var hits int64
++	body := []byte("0123456789")
++	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
++		n := atomic.AddInt64(&hits, 1)
++		if n == 1 {
++			w.WriteHeader(http.StatusForbidden)
++			_, _ = w.Write([]byte("forbidden"))
++			return
++		}
++		if r.Header.Get("Range") != "bytes=0-9" {
++			t.Errorf("Range=%q", r.Header.Get("Range"))
++		}
++		w.Header().Set("Content-Range", "bytes 0-9/10")
++		w.Header().Set("Content-Length", "10")
++		w.WriteHeader(http.StatusPartialContent)
++		_, _ = w.Write(body)
++	}))
++	defer srv.Close()
++
++	h := &Handler{}
++	req := httptest.NewRequest(http.MethodGet, "http://bridge/Videos/x/stream", nil)
++	req.Header.Set("Range", "bytes=0-9")
++	rec := httptest.NewRecorder()
++	h.serveTransparent(rec, req, &fn.DirectLinkInfo{CloudType: 3, URL: srv.URL}, srv.Client(), map[string]string{})
++
++	if rec.Code != http.StatusPartialContent {
++		t.Fatalf("status=%d want=206 body=%q", rec.Code, rec.Body.String())
++	}
++	if rec.Body.String() != string(body) {
++		t.Fatalf("body=%q want=%q", rec.Body.String(), string(body))
++	}
++	if got := atomic.LoadInt64(&hits); got != 2 {
++		t.Fatalf("upstream hits=%d want=2 (one 403 then one 206)", got)
++	}
++}
++
++// 115 同一文件只允许约 2 条活跃连接；小幻 mpv 的新 Range 请求到来时必须
++// 取消同一条目的旧上游连接，且旧请求的清理不能误删新请求的登记。
++func TestTrackStreamCancelCancelsPrevious(t *testing.T) {
++	h := &Handler{}
++	ctx1, cancel1 := context.WithCancel(context.Background())
++	id1 := h.trackStreamCancel("media-a", cancel1)
++	ctx2, cancel2 := context.WithCancel(context.Background())
++	id2 := h.trackStreamCancel("media-a", cancel2)
++
++	select {
++	case <-ctx1.Done():
++	default:
++		t.Fatal("previous upstream context was not canceled")
++	}
++	if id1 == id2 {
++		t.Fatalf("ids should differ: %d", id1)
++	}
++
++	// 旧请求退出时不能删除新请求的登记
++	h.untrackStreamCancel("media-a", id1, cancel1)
++	if e := h.streamCancels["media-a"]; e == nil || e.id != id2 {
++		t.Fatalf("new entry was removed by old cleanup: %+v", e)
++	}
++	select {
++	case <-ctx2.Done():
++		t.Fatal("new upstream context must stay alive")
++	default:
++	}
++
++	h.untrackStreamCancel("media-a", id2, cancel2)
++	if _, ok := h.streamCancels["media-a"]; ok {
++		t.Fatal("entry should be removed after its own cleanup")
++	}
++	select {
++	case <-ctx2.Done():
++	default:
++		t.Fatal("new upstream context should be canceled on cleanup")
++	}
++}
+diff --git a/internal/emby/handler.go b/internal/emby/handler.go
+index b5bfbcf..2dbc373 100644
+--- a/internal/emby/handler.go
++++ b/internal/emby/handler.go
+@@ -92,6 +92,23 @@ type Handler struct {
+ 
+ 	// Random 排序的分页种子：首页随机、后续分页复用同一 seed
+ 	randSeeds sync.Map
++
++	// 115 每个账号+文件同时只允许约 2 条活跃连接（第 3 条返回 115 pmt 3-2）。
++	// 小幻的 mpv 起播会同时发多个 Range 请求；新请求到来时取消同一条目的
++	// 旧上游连接，保证桥接同一时刻只占用一条 115 连接。
++	streamMu      sync.Mutex
++	streamCancels map[string]*streamCancelEntry
++	streamSeq     uint64
++
++	// 记住每个用户最近一次播放请求的 UA。115 直链绑定 UA，302 直连模式下
++	// 详情页预取必须用客户端 mpv 的 UA 去飞牛取链，而不是 API 客户端的 UA。
++	streamUAMu sync.Mutex
++	streamUA   map[string]string
++}
++
++type streamCancelEntry struct {
++	cancel context.CancelFunc
++	id     uint64
+ }
+ 
+ // embySession 一个客户端登录会话：持有该用户自己的飞牛 token。
+@@ -131,7 +148,9 @@ func NewHandler(fnClient *fn.Client, serverName, host string) *Handler {
+ 	return &Handler{FN: fnClient, ServerName: serverName, Host: host,
+ 		ServerID: serverID(base, serverName),
+ 		lim115:   newRateLimiter(1), sessions: map[string]*embySession{},
+-		cache: newTTLCache(), state: newUserStateStore("bridge-userstate.json")}
++		cache: newTTLCache(), state: newUserStateStore("bridge-userstate.json"),
++		streamCancels: map[string]*streamCancelEntry{},
++		streamUA:      map[string]string{}}
+ }
+ 
+ // serverID 生成稳定的 32 位 hex 服务器标识（GUID 形态）。
+@@ -3669,6 +3688,19 @@ func (h *Handler) enrichMediaSources(r *http.Request, item map[string]any, guid
+ 		log.Printf("[media-info] play/info %s: %v", guid, err)
+ 		return
+ 	}
++	client := h.fnOf(ctx)
++	// 详情页/PlaybackInfo 就提前向飞牛要 stream 响应（含 115 直链）并缓存。
++	// 首次取链 fnOS 要 2.5–3.5 秒；放在这里异步预取，用户点播放时 handleStream
++	// 直接命中缓存，不再等取链。ttlCache.Do 的 singleflight 会合并并发预取。
++	prefetchUA := ""
++	if cloud302Enabled() {
++		prefetchUA = h.lastStreamUA(client.Token)
++		if prefetchUA == "" {
++			prefetchUA = strings.TrimSpace(r.UserAgent())
++		}
++	}
++	streamDebugf("enrich detail ua=%q prefetchUA=%q", r.UserAgent(), prefetchUA)
++	h.prefetchStream(client, info.MediaGuid, prefetchUA)
+ 	// 飞牛 item/{guid} 单条详情接口不带 ts（播放位置）字段——只有 item/list 列表接口带。
+ 	// 客户端集详情页的"继续播放"读这里的 UserData：不补就永远显示从头播
+ 	// （"剧集详情页能继续观看、点进单集反而不能"的根因）。
+@@ -3700,6 +3732,9 @@ func (h *Handler) enrichMediaSources(r *http.Request, item map[string]any, guid
+ 		h.enrichSingleMediaSource(r, item, src, info)
+ 		return
+ 	}
++	if len(list.Files) > 0 && list.Files[0].Guid != "" && list.Files[0].Guid != info.MediaGuid {
++		h.prefetchStream(client, list.Files[0].Guid, prefetchUA)
++	}
+ 
+ 	byMedia := make(map[string][]fn.StreamListStream, len(list.VideoStreams))
+ 	for _, vs := range list.VideoStreams {
+@@ -3921,7 +3956,7 @@ func (h *Handler) enrichSingleMediaSource(r *http.Request, item map[string]any,
+ 			}
+ 		}
+ 	}
+-	resp, err := h.fnOf(ctx).Stream(ctx, info.MediaGuid, "")
++	resp, err := h.cachedStream(ctx, h.fnOf(ctx), info.MediaGuid)
+ 	if err != nil {
+ 		log.Printf("[media-info] stream %s: %v", info.MediaGuid, err)
+ 		return
+@@ -4418,17 +4453,51 @@ func (h *Handler) handleStream(w http.ResponseWriter, r *http.Request) {
+ 	if versionID != "" && versionID != id {
+ 		mediaGuid = versionID
+ 	}
++	client := h.fnOf(r.Context())
++	clientUA := strings.TrimSpace(r.UserAgent())
++	h.rememberStreamUA(client.Token, clientUA)
++	streamDebugf("handleStream item=%s media=%s range=%q remote=%s ua=%q", id, mediaGuid, r.Header.Get("Range"), r.RemoteAddr, clientUA)
++
++	// 0) 115 客户端直连模式（302）：客户端直接从 115 拉流，远程播放不占 NAS 上行。
++	//    115 直链绑定 UA，必须用客户端自己的 UA 去飞牛取链。
++	if cloud302Enabled() && clientUA != "" {
++		uaResp, uaErr := h.cachedStreamWithUA(r.Context(), client, mediaGuid, clientUA)
++		if uaErr == nil {
++			uaDirect := client.ExtractDirectLink(uaResp)
++			if uaDirect.CloudType == 3 && uaDirect.URL != "" {
++				streamDebugf("302 media=%s ua=%q host=%s", mediaGuid, clientUA, urlHostOnly(uaDirect.URL))
++				w.Header().Set("Location", uaDirect.URL)
++				w.Header().Set("Cache-Control", "no-store")
++				w.Header().Set("Content-Length", "0")
++				w.WriteHeader(http.StatusFound)
++				return
++			}
++		} else {
++			streamDebugf("302 fetch err media=%s ua=%q err=%v", mediaGuid, clientUA, uaErr)
++		}
++	}
+ 
+-	// 1) 尝试云盘直链
+-	streamResp, err := h.fnOf(r.Context()).Stream(r.Context(), mediaGuid, "")
++	// 1) 尝试云盘直链（缓存 stream 响应：mpv 的多个 Range 请求复用同一条直链）
++	streamResp, err := h.cachedStream(r.Context(), client, mediaGuid)
+ 	if err == nil {
+-		direct := h.fnOf(r.Context()).ExtractDirectLink(streamResp)
++		direct := client.ExtractDirectLink(streamResp)
+ 		if direct.CloudType > 0 && direct.URL != "" {
++			streamDebugf("handleStream media=%s cloud=%d host=%s", mediaGuid, direct.CloudType, urlHostOnly(direct.URL))
++			if direct.CloudType == 3 {
++				// 115：新 Range 请求到来时取消同一条目的旧上游连接，避免超过
++				// 115 的并发连接配额（约 2 条；第 3 条返回 115 pmt 3-2）。
++				ctx, cancel := context.WithCancel(r.Context())
++				id := h.trackStreamCancel(mediaGuid, cancel)
++				defer h.untrackStreamCancel(mediaGuid, id, cancel)
++				h.serveCloudDirect(w, r.WithContext(ctx), direct)
++				return
++			}
+ 			// 按 cloud_type 分流：115 限速 / 夸克分块 / 其它透明代理（serveCloudDirect 内部处理）
+ 			h.serveCloudDirect(w, r, direct)
+ 			return
+ 		}
+ 	}
++	streamDebugf("handleStream media=%s fallback=streamLocal streamErr=%v", mediaGuid, err)
+ 
+ 	// 2) 本地 NAS 文件：media/range 透传
+ 	// fork: 上游 media/range 一律返回 application/octet-stream，这里用文件名
+@@ -4440,6 +4509,119 @@ func (h *Handler) handleStream(w http.ResponseWriter, r *http.Request) {
+ 	h.streamLocal(w, r, mediaGuid, mimeHint)
+ }
+ 
++// trackStreamCancel 记录同一条目最新的上游取消函数，并取消旧的那一条。
++func (h *Handler) trackStreamCancel(key string, cancel context.CancelFunc) uint64 {
++	h.streamMu.Lock()
++	defer h.streamMu.Unlock()
++	if h.streamCancels == nil {
++		h.streamCancels = map[string]*streamCancelEntry{}
++	}
++	if old := h.streamCancels[key]; old != nil {
++		streamDebugf("stream cancel previous media=%s", key)
++		old.cancel()
++	}
++	h.streamSeq++
++	id := h.streamSeq
++	h.streamCancels[key] = &streamCancelEntry{cancel: cancel, id: id}
++	return id
++}
++
++// untrackStreamCancel 仅当自己仍是最新请求时移除记录，然后释放自己的 context。
++func (h *Handler) untrackStreamCancel(key string, id uint64, cancel context.CancelFunc) {
++	h.streamMu.Lock()
++	if e := h.streamCancels[key]; e != nil && e.id == id {
++		delete(h.streamCancels, key)
++	}
++	h.streamMu.Unlock()
++	cancel()
++}
++
++// streamRespTTL 与 fntv-electron 的 GetStreamCached 对齐：同一条目 10 分钟内
++// 复用同一份 stream 响应（含网盘直链），避免 mpv 每个 Range 请求都重新向飞牛
++// 申请直链——短时间连续取链会被 115 等网盘判成并发下载而返回 403。
++const streamRespTTL = 10 * time.Minute
++
++// cachedStream 带缓存地调用飞牛 /v/api/v1/stream。
++func (h *Handler) cachedStream(ctx context.Context, client *fn.Client, mediaGuid string) (*fn.StreamResp, error) {
++	return h.cachedStreamWithUA(ctx, client, mediaGuid, "")
++}
++
++// cachedStreamWithUA 同 cachedStream，但可指定取链时使用的 User-Agent。
++// 115 直链绑定 UA，302 直连模式必须传客户端 mpv 的 UA；缓存键也要带 UA。
++func (h *Handler) cachedStreamWithUA(ctx context.Context, client *fn.Client, mediaGuid, ua string) (*fn.StreamResp, error) {
++	key := "streamresp:" + client.Token + ":" + mediaGuid
++	if ua != "" {
++		key += ":" + fn.SHA256Hex(ua)[:16]
++	}
++	hit := h.cache.Has(key)
++	v, err := h.cache.Do(key, streamRespTTL, func() (any, error) {
++		return client.Stream(ctx, mediaGuid, ua)
++	})
++	streamDebugf("cachedStream media=%s ua=%q hit=%v err=%v", mediaGuid, ua, hit, err)
++	if err != nil {
++		return nil, err
++	}
++	if v == nil {
++		return nil, nil
++	}
++	return v.(*fn.StreamResp), nil
++}
++
++// rememberStreamUA 记录用户最近一次播放请求的 UA（供 302 模式详情页预取使用）。
++func (h *Handler) rememberStreamUA(token, ua string) {
++	if token == "" || ua == "" {
++		return
++	}
++	h.streamUAMu.Lock()
++	if h.streamUA == nil {
++		h.streamUA = map[string]string{}
++	}
++	h.streamUA[token] = ua
++	h.streamUAMu.Unlock()
++}
++
++func (h *Handler) lastStreamUA(token string) string {
++	h.streamUAMu.Lock()
++	defer h.streamUAMu.Unlock()
++	return h.streamUA[token]
++}
++
++// cloud302Enabled 返回是否启用 115 客户端直连（302）模式。
++// 可用环境变量 CLOUD_302=1/0 控制，或在容器 /data 下放一个 cloud-302 文件开启
++// （宿主机 /vol1/1000/docker/fnos-emby-bridge/cloud-302），删文件即可回退代理，无需重启。
++func cloud302Enabled() bool {
++	switch strings.ToLower(strings.TrimSpace(os.Getenv("CLOUD_302"))) {
++	case "1", "true", "yes", "on":
++		return true
++	case "0", "false", "no", "off":
++		return false
++	}
++	_, err := os.Stat("/data/cloud-302")
++	return err == nil
++}
++
++// prefetchStream 在详情页/PlaybackInfo 阶段异步预热 stream 缓存。
++// 不能使用请求的 ctx（详情响应返回后会被取消），所以独立 30 秒超时。
++func (h *Handler) prefetchStream(client *fn.Client, mediaGuid, ua string) {
++	if client == nil || mediaGuid == "" {
++		return
++	}
++	key := "streamresp:" + client.Token + ":" + mediaGuid
++	if ua != "" {
++		key += ":" + fn.SHA256Hex(ua)[:16]
++	}
++	if h.cache.Has(key) {
++		return
++	}
++	streamDebugf("prefetch start media=%s ua=%q", mediaGuid, ua)
++	go func() {
++		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
++		defer cancel()
++		_, err := h.cachedStreamWithUA(ctx, client, mediaGuid, ua)
++		streamDebugf("prefetch done media=%s ua=%q err=%v", mediaGuid, ua, err)
++	}()
++}
++
+ // streamHead 处理取流端点的 HEAD 请求。
+ //
+ // fork 新增：上游实现里 GET 路由会一并匹配 HEAD，HEAD 不带 Range 时
+diff --git a/internal/emby/streamdebug.go b/internal/emby/streamdebug.go
+new file mode 100644
+index 0000000..5ecd314
+--- /dev/null
++++ b/internal/emby/streamdebug.go
+@@ -0,0 +1,60 @@
++package emby
++
++import (
++	"fmt"
++	"net/url"
++	"os"
++	"sync"
++	"time"
++)
++
++// streamDebugf 把播放链路的诊断信息追加到 /data/bridge-debug.log。
++// 容器里 /data 是挂载卷（可读）；本机跑测试时 /data 不存在，自动关闭。
++// 也可用 BRIDGE_DEBUG_LOG 指定其它路径。只记录 Range/状态码/主机名，
++// 不记录直链的签名 query、Cookie、token 等敏感信息。
++var (
++	streamDebugMu      sync.Mutex
++	streamDebugPath    = detectStreamDebugPath()
++	streamDebugStarted bool
++)
++
++func detectStreamDebugPath() string {
++	if p := os.Getenv("BRIDGE_DEBUG_LOG"); p != "" {
++		return p
++	}
++	if fi, err := os.Stat("/data"); err == nil && fi.IsDir() {
++		return "/data/bridge-debug.log"
++	}
++	return ""
++}
++
++func streamDebugf(format string, args ...any) {
++	path := streamDebugPath
++	if path == "" {
++		return
++	}
++	streamDebugMu.Lock()
++	defer streamDebugMu.Unlock()
++	flags := os.O_CREATE | os.O_WRONLY | os.O_APPEND
++	if !streamDebugStarted {
++		flags |= os.O_TRUNC
++		streamDebugStarted = true
++	}
++	f, err := os.OpenFile(path, flags, 0o644)
++	if err != nil {
++		return
++	}
++	defer f.Close()
++	fmt.Fprintf(f, "%s ", time.Now().Format("2006-01-02 15:04:05.000"))
++	fmt.Fprintf(f, format, args...)
++	fmt.Fprintln(f)
++}
++
++// urlHostOnly 只取 host，不输出带签名的路径和 query。
++func urlHostOnly(raw string) string {
++	u, err := url.Parse(raw)
++	if err != nil || u.Host == "" {
++		return "?"
++	}
++	return u.Host
++}

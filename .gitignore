@@ -1,0 +1,25 @@
+# 构建产物（由 ./build.sh 或 GitHub Actions 生成，不入库）
+dist/
+fpk/*.fpk
+fpk/fnos-emby-bridge/app/server/fnos-emby-bridge
+
+# 本地工具链 / 构建缓存（仓库内，统一收在 .local/）
+.local/
+gocache/
+gopath/
+toolchain/
+
+# 运行时产物
+*.pid
+*.log
+bridge-config.json
+bridge-config.json.tmp
+bridge.env
+bridge.env.bak
+admin.pass
+bridge-progress.json
+bridge-sessions.json
+bridge-userstate.json
+
+# 系统杂物
+.DS_Store
