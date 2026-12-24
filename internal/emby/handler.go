@@ -3694,13 +3694,21 @@ func (h *Handler) enrichMediaSources(r *http.Request, item map[string]any, guid 
 	// 直接命中缓存，不再等取链。ttlCache.Do 的 singleflight 会合并并发预取。
 	prefetchUA := ""
 	if cloud302Enabled() {
-		prefetchUA = h.lastStreamUA(client.Token)
-		if prefetchUA == "" {
-			prefetchUA = strings.TrimSpace(r.UserAgent())
+		rememberedUA := h.lastStreamUA(client.Token)
+		currentUA := strings.TrimSpace(r.UserAgent())
+		if ua, ok := selectPrefetchUA(rememberedUA, currentUA); ok {
+			prefetchUA = ua
+		} else {
+			// 小幻升级后 UA 会变（如 2.2612.22.0 → 2.2612.28.0）。不能再用
+			// 上次播放记住的旧 UA 预取：飞牛/115 会缓存这条旧 UA 绑定的直链，
+			// 随后新 UA 的播放请求即使单独取链也可能拿到它，302 后直接 403。
+			streamDebugf("prefetch skipped media=%s rememberedUA=%q currentUA=%q", info.MediaGuid, rememberedUA, currentUA)
 		}
 	}
 	streamDebugf("enrich detail ua=%q prefetchUA=%q", r.UserAgent(), prefetchUA)
-	h.prefetchStream(client, info.MediaGuid, prefetchUA)
+	if prefetchUA != "" {
+		h.prefetchStream(client, info.MediaGuid, prefetchUA)
+	}
 	// 飞牛 item/{guid} 单条详情接口不带 ts（播放位置）字段——只有 item/list 列表接口带。
 	// 客户端集详情页的"继续播放"读这里的 UserData：不补就永远显示从头播
 	// （"剧集详情页能继续观看、点进单集反而不能"的根因）。
@@ -3732,7 +3740,7 @@ func (h *Handler) enrichMediaSources(r *http.Request, item map[string]any, guid 
 		h.enrichSingleMediaSource(r, item, src, info)
 		return
 	}
-	if len(list.Files) > 0 && list.Files[0].Guid != "" && list.Files[0].Guid != info.MediaGuid {
+	if prefetchUA != "" && len(list.Files) > 0 && list.Files[0].Guid != "" && list.Files[0].Guid != info.MediaGuid {
 		h.prefetchStream(client, list.Files[0].Guid, prefetchUA)
 	}
 
@@ -4464,7 +4472,7 @@ func (h *Handler) handleStream(w http.ResponseWriter, r *http.Request) {
 		uaResp, uaErr := h.cachedStreamWithUA(r.Context(), client, mediaGuid, clientUA)
 		if uaErr == nil {
 			uaDirect := client.ExtractDirectLink(uaResp)
-			if uaDirect.CloudType == 3 && uaDirect.URL != "" {
+			if h.canReturnCloud302(r.Context(), uaDirect, clientUA) {
 				streamDebugf("302 media=%s ua=%q host=%s", mediaGuid, clientUA, urlHostOnly(uaDirect.URL))
 				w.Header().Set("Location", uaDirect.URL)
 				w.Header().Set("Cache-Control", "no-store")
@@ -4472,6 +4480,8 @@ func (h *Handler) handleStream(w http.ResponseWriter, r *http.Request) {
 				w.WriteHeader(http.StatusFound)
 				return
 			}
+			streamDebugf("302 skipped media=%s cookies=%d returnedUA=%q clientUA=%q", mediaGuid,
+				len(uaDirect.Cookies), firstUserAgent(uaDirect.UserAgent), clientUA)
 		} else {
 			streamDebugf("302 fetch err media=%s ua=%q err=%v", mediaGuid, clientUA, uaErr)
 		}
@@ -4507,6 +4517,72 @@ func (h *Handler) handleStream(w http.ResponseWriter, r *http.Request) {
 		mimeHint = filepath.Ext(streamResp.FileStream.FileName)
 	}
 	h.streamLocal(w, r, mediaGuid, mimeHint)
+}
+
+// selectPrefetchUA 只在“记住的播放器 UA”与当前请求 UA 一致时允许预取。
+// 客户端升级后两者会短暂不一致，此时跳过预取，宁可多等一次取链，也不能用旧 UA
+// 生成一条会被飞牛/115 缓存的直链。
+func selectPrefetchUA(remembered, current string) (string, bool) {
+	remembered = strings.TrimSpace(remembered)
+	current = strings.TrimSpace(current)
+	if remembered == "" {
+		return current, current != ""
+	}
+	if remembered == current {
+		return remembered, true
+	}
+	return "", false
+}
+
+// canReturnCloud302 判断 115 直链能否安全地只靠 Location 交给播放器。
+// 除了 Cookie/返回 UA 必须匹配，还要实际探测一次“播放器 UA + 无 Cookie”能否取到
+// 字节，避免飞牛缓存了旧 UA 绑定直链时把播放器送进必然 403 的地址。
+func (h *Handler) canReturnCloud302(ctx context.Context, direct *fn.DirectLinkInfo, clientUA string) bool {
+	if direct == nil || direct.CloudType != 3 || direct.URL == "" {
+		return false
+	}
+	if len(direct.Cookies) > 0 {
+		return false
+	}
+	if len(direct.UserAgent) == 0 || strings.TrimSpace(direct.UserAgent[0]) != strings.TrimSpace(clientUA) {
+		return false
+	}
+	return h.probeCloud302(ctx, direct.URL, clientUA)
+}
+
+// probeCloud302 用播放器相同的 UA、不带 Cookie，向 115 请求 1 个字节。
+// 结果缓存 2 分钟：同一 URL/UA 的后续 Range 请求不再重复探测。
+func (h *Handler) probeCloud302(ctx context.Context, targetURL, clientUA string) bool {
+	key := "probe302:" + fn.SHA256Hex(targetURL+"\n"+clientUA)
+	v, err := h.cache.Do(key, 2*time.Minute, func() (any, error) {
+		probeCtx, cancel := context.WithTimeout(ctx, 8*time.Second)
+		defer cancel()
+		req, err := http.NewRequestWithContext(probeCtx, http.MethodGet, targetURL, nil)
+		if err != nil {
+			return false, nil
+		}
+		req.Header.Set("User-Agent", clientUA)
+		req.Header.Set("Range", "bytes=0-0")
+		resp, err := h.cloudClient().Do(req)
+		if err != nil {
+			return false, nil
+		}
+		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 64))
+		resp.Body.Close()
+		return resp.StatusCode == http.StatusPartialContent || resp.StatusCode == http.StatusOK, nil
+	})
+	if err != nil {
+		return false
+	}
+	ok, _ := v.(bool)
+	return ok
+}
+
+func firstUserAgent(ua []string) string {
+	if len(ua) == 0 {
+		return ""
+	}
+	return strings.TrimSpace(ua[0])
 }
 
 // trackStreamCancel 记录同一条目最新的上游取消函数，并取消旧的那一条。
