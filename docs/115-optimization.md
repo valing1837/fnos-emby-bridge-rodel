@@ -1,8 +1,8 @@
 # 115 Cloud Drive playback optimization notes
 
 This document describes the root causes, measurements and implementation details behind the
-changes in versions 1.2.3–1.2.8. It is based on testing with fnOS, 115 Cloud Drive and
-RodelPlayer 2.2612.22.0 on Windows 11.
+changes in versions 1.2.3–1.2.10. It is based on testing with fnOS, 115 Cloud Drive and
+RodelPlayer 2.2612.22.0 and 2.2612.28.0 on Windows 11.
 
 ## 1. `115 pmt 3-2` is a concurrent connection quota
 
@@ -110,6 +110,30 @@ opens more than the allowed number of concurrent connections to the same 115 fil
 error can return. Remove the `cloud-302` file to revert immediately to proxy mode (1.2.5).
 The tested client (RodelPlayer) played three consecutive 115 videos without errors on LAN and
 remote over a mesh VPN.
+
+### Client upgrades and stale prefetch (1.2.10)
+
+The bridge remembers the last player User-Agent per session so the detail page can prefetch a
+link with the player UA rather than the API client UA. After a RodelPlayer upgrade this
+remembered UA is stale: a NAS trace showed `2.2612.22.0` being used for prefetch while the
+current request was `2.2612.28.0`. That prefetch generated a 115 link bound to the old UA;
+the new player then followed the 302 with its new UA and received 403. The same episode had
+played normally before the client upgrade, and other episodes (whose first prefetch already
+used the new UA) were unaffected.
+
+Since 1.2.10:
+
+- Prefetch is skipped when the remembered UA differs from the current request UA
+  (`prefetch skipped` in `bridge-debug.log`).
+- A 115 302 is returned only when the fnOS response has no Cookie requirement, its returned
+  User-Agent matches the player UA, and a `Range: bytes=0-0` probe with the player UA succeeds.
+- If any check fails, the request falls through to proxy mode, which uses the Cookie and
+  User-Agent returned by fnOS. The probe result is cached per URL/UA for two minutes so
+  subsequent Range requests do not repeat it.
+
+Verified on the NAS with the same episode and RodelPlayer 2.2612.28.0: the bridge log showed
+`302 media=d861…` followed by several normal Range requests. Regression tests cover a returned
+old UA, a matching UA with an invalid link, and the normal 302 path.
 
 ## 4. Supporting changes from 1.2.3
 

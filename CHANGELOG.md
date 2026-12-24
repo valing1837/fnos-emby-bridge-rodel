@@ -3,6 +3,22 @@
 本项目（**Emby Bridge**）的版本历史。每个版本的改动都附带**实机验证依据**
 （客户端日志 / 官方 API 文档）。
 
+## 1.2.10
+
+- **修复 RodelPlayer 升级后 115 客户端直连（302）单集 403**：升级后桥接仍使用上次
+  播放记住的旧 UA 做详情页预取，飞牛/115 可能缓存旧 UA 绑定的直链。现在只有记住的
+  UA 与当前请求 UA 一致时才预取，否则跳过预取（日志 `prefetch skipped`）。
+- **302 前增加安全校验**：返回 `302 Location` 前检查飞牛返回的 Cookie/UA，并用播放器
+  UA 实际探测直链（`Range: bytes=0-0`）。任一不满足就回退到代理模式，避免把播放器
+  送到必然 403 的直链；回退路径会按飞牛返回的 Cookie/UA 取流。
+- **诊断日志**：新增 `prefetch skipped`、`302 skipped` 以及 `cookies`、`returnedUA`、
+  `clientUA` 字段；不记录签名 URL、token 或 Cookie 值。
+- **实机验证**：NAS 上 v1.2.7 + RodelPlayer 2.2612.28.0，同一集在升级后首次播放
+  403；修复后日志显示 302 直连，后续多个 Range 请求正常。另用回归测试覆盖了
+  Cookie/UA 不匹配、返回 UA 匹配但直链已失效时的代理回退。
+- 新增回归测试 `TestCloud302RejectsPoisonedLinkAndFallsBackToProxy`、
+  `TestSelectPrefetchUA`；`go test ./...`、`go vet ./...` 通过。
+
 ## 1.2.9
 
 - FPK 安装向导改为 5 步引导：配置存放位置、连接飞牛影视、桥接后台账号、115 客户端直连（302）模式、确认安装；每一步都加了说明文字，可留空的选项注明默认行为。

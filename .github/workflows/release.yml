@@ -36,6 +36,21 @@ jobs:
       - name: 构建 fpk
         run: ./build.sh
 
+      - name: 准备发布附件
+        run: |
+          set -euo pipefail
+          VER="$(sed -n 's/^version[[:space:]]*= *//p' fpk/fnos-emby-bridge/manifest | head -1)"
+          cp dist/fnos-emby-bridge-patched "dist/fnos-emby-bridge-${VER}-linux-amd64"
+          PATCH="patches/fnos-emby-bridge-${VER}-cloud-fix.patch"
+          [ -f "$PATCH" ] || { echo "::error::缺少源码补丁 $PATCH"; exit 1; }
+          cp "$PATCH" "dist/fnos-emby-bridge-${VER}-cloud-fix.patch"
+          cd dist
+          sha256sum \
+            "fnos-emby-bridge-${VER}.fpk" \
+            "fnos-emby-bridge-${VER}-linux-amd64" \
+            "fnos-emby-bridge-${VER}-cloud-fix.patch" > SHA256SUMS
+          cat SHA256SUMS
+
       - name: 校验 tag 与 manifest 版本一致
         env:
           INPUT_TAG: ${{ inputs.tag }}
@@ -60,25 +75,46 @@ jobs:
           TAG="${INPUT_TAG:-$REF_NAME}"
           VER="$(sed -n 's/^version[[:space:]]*= *//p' fpk/fnos-emby-bridge/manifest | head -1)"
           ASSET="dist/fnos-emby-bridge-${VER}.fpk"
-          [ -f "$ASSET" ] || { echo "::error::缺少构建产物 $ASSET"; exit 1; }
+          BIN_ASSET="dist/fnos-emby-bridge-${VER}-linux-amd64"
+          PATCH_ASSET="dist/fnos-emby-bridge-${VER}-cloud-fix.patch"
+          SUMS_ASSET="dist/SHA256SUMS"
+          NOTES="docs/release-notes-${TAG}.md"
+          for asset in "$ASSET" "$BIN_ASSET" "$PATCH_ASSET" "$SUMS_ASSET"; do
+            [ -f "$asset" ] || { echo "::error::缺少发布附件 $asset"; exit 1; }
+          done
 
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" "$ASSET" --clobber
+            gh release upload "$TAG" "$ASSET" "$BIN_ASSET" "$PATCH_ASSET" "$SUMS_ASSET" --clobber
+            if [ -f "$NOTES" ]; then
+              gh release edit "$TAG" --notes-file "$NOTES"
+            fi
           else
-            gh release create "$TAG" \
-              --title "$TAG" \
-              --generate-notes \
-              "$ASSET"
+            if [ -f "$NOTES" ]; then
+              gh release create "$TAG" \
+                --title "$TAG" \
+                --notes-file "$NOTES" \
+                "$ASSET" "$BIN_ASSET" "$PATCH_ASSET" "$SUMS_ASSET"
+            else
+              gh release create "$TAG" \
+                --title "$TAG" \
+                --generate-notes \
+                "$ASSET" "$BIN_ASSET" "$PATCH_ASSET" "$SUMS_ASSET"
+            fi
           fi
 
-          # 附件只保留当前版本这一个（清掉历史遗留的旧命名附件）
-          WANT="$(basename "$ASSET")"
+          # 只保留当前版本的正式附件（清掉历史遗留的旧命名附件）
+          WANT_FPK="$(basename "$ASSET")"
+          WANT_BIN="$(basename "$BIN_ASSET")"
+          WANT_PATCH="$(basename "$PATCH_ASSET")"
           gh release view "$TAG" --json assets --jq '.assets[].name' | while read -r name; do
             [ -z "$name" ] && continue
-            if [ "$name" != "$WANT" ]; then
-              echo "清理多余附件: $name"
-              gh release delete-asset "$TAG" "$name" --yes
-            fi
+            case "$name" in
+              "$WANT_FPK"|"$WANT_BIN"|"$WANT_PATCH"|"SHA256SUMS") ;;
+              *)
+                echo "清理多余附件: $name"
+                gh release delete-asset "$TAG" "$name" --yes
+                ;;
+            esac
           done
 
           gh release view "$TAG" --json url,assets \

@@ -84,6 +84,7 @@ notes.
 | 1.2.7 | Optional **115 client-direct (302) mode**: fetches a link with the player's own User-Agent and returns `302 Location: <115 URL>`. The player downloads from 115 directly, so remote playback does not use NAS uplink. |
 | 1.2.8 | FPK installation wizard asks for the **configuration storage directory** (`wizard_config_dir`; empty uses fnOS default `TRIM_PKGETC`). Installer writes the wizard connection values to `bridge.env`; FPK env whitelist supports `CLOUD_302` / `BRIDGE_DEBUG_LOG`; docs put the FPK install method first. |
 | 1.2.9 | FPK install wizard rewritten as a five-step guide with per-step explanations (config storage, fnOS connection, bridge admin account, 115 client-direct 302 mode, confirmation); adds the `wizard_cloud_302` choice (default: enabled) and a 302 switch in the config wizard. |
+| 1.2.10 | Fixes a single-episode 403 after RodelPlayer upgrades. Detail-page prefetch now skips a remembered UA that differs from the current request UA; before returning a 115 302, the bridge checks the returned Cookie/UA and probes the link with the player UA, falling back to proxy mode if the link is not usable. |
 
 For the full changelog see [CHANGELOG.md](CHANGELOG.md).
 
@@ -107,8 +108,11 @@ RodelPlayer ──HTTP──> fnos-emby-bridge :8096 ──302──> 115 CDN
 
 In 302 mode the bridge only handles metadata and the redirect; the video bytes go from 115 to
 the player. The 115 link is strictly bound to the User-Agent used to request it: the bridge
-therefore calls fnOS `stream` with the player's `User-Agent` (RodelPlayer sends
-`RodelPlayer/2.2612.22.0 (...)`), not a fixed UA.
+therefore calls fnOS `stream` with the player's `User-Agent` (for example
+`RodelPlayer/2.2612.28.0 (...)`), not a fixed UA. Since 1.2.10, a remembered UA from an older
+client version is not used for prefetch, and a 302 is returned only after the returned
+Cookie/UA and a one-byte probe with the player UA succeed; otherwise the request falls back
+to proxy mode.
 
 ## Installation
 
@@ -143,7 +147,7 @@ works as long as it is mounted at `/data` in the container.
 ```bash
 sudo mkdir -p /opt/fnos-emby-bridge
 sudo curl -L -o /opt/fnos-emby-bridge/bridge \
-  https://github.com/valing1837/fnos-emby-bridge-rodel/releases/download/v1.2.9/fnos-emby-bridge-1.2.9-linux-amd64
+  https://github.com/valing1837/fnos-emby-bridge-rodel/releases/download/v1.2.10/fnos-emby-bridge-1.2.10-linux-amd64
 sudo chmod 755 /opt/fnos-emby-bridge/bridge
 
 sudo docker run -d --name fnos-emby-bridge --restart unless-stopped \
