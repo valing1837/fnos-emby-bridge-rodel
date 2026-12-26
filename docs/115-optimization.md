@@ -1,7 +1,7 @@
 # 115 Cloud Drive playback optimization notes
 
 This document describes the root causes, measurements and implementation details behind the
-changes in versions 1.2.3–1.2.10. It is based on testing with fnOS, 115 Cloud Drive and
+changes in versions 1.2.3–1.2.11. It is based on testing with fnOS, 115 Cloud Drive and
 RodelPlayer 2.2612.22.0 and 2.2612.28.0 on Windows 11.
 
 ## 1. `115 pmt 3-2` is a concurrent connection quota
@@ -103,14 +103,6 @@ FPK environment whitelist, and `cloud-302` may also be placed in the configurati
   UA and reads the 115 CDN directly.
 - Other cloud types and local NAS files fall through to the normal proxy path.
 
-### Trade-off
-
-In 302 mode the bridge cannot serialise the player's upstream connections. If the mpv engine
-opens more than the allowed number of concurrent connections to the same 115 file, the quota
-error can return. Remove the `cloud-302` file to revert immediately to proxy mode (1.2.5).
-The tested client (RodelPlayer) played three consecutive 115 videos without errors on LAN and
-remote over a mesh VPN.
-
 ### Client upgrades and stale prefetch (1.2.10)
 
 The bridge remembers the last player User-Agent per session so the detail page can prefetch a
@@ -121,19 +113,36 @@ the new player then followed the 302 with its new UA and received 403. The same 
 played normally before the client upgrade, and other episodes (whose first prefetch already
 used the new UA) were unaffected.
 
-Since 1.2.10:
+Since 1.2.10, prefetch is skipped when the remembered UA differs from the current request UA
+(`prefetch skipped` in `bridge-debug.log`), and a 115 302 is returned only when the fnOS
+response has no Cookie requirement and its returned User-Agent matches the player UA.
 
-- Prefetch is skipped when the remembered UA differs from the current request UA
-  (`prefetch skipped` in `bridge-debug.log`).
-- A 115 302 is returned only when the fnOS response has no Cookie requirement, its returned
-  User-Agent matches the player UA, and a `Range: bytes=0-0` probe with the player UA succeeds.
-- If any check fails, the request falls through to proxy mode, which uses the Cookie and
-  User-Agent returned by fnOS. The probe result is cached per URL/UA for two minutes so
-  subsequent Range requests do not repeat it.
+1.2.10 also added a `Range: bytes=0-0` probe before the 302. Real logs showed that the probe
+consumed one extra 115 connection at startup and made the per-file concurrency limit more
+likely to trigger. It was removed in 1.2.11; the UA/Cookie check remains.
 
-Verified on the NAS with the same episode and RodelPlayer 2.2612.28.0: the bridge log showed
-`302 media=d861…` followed by several normal Range requests. Regression tests cover a returned
-old UA, a matching UA with an invalid link, and the normal 302 path.
+### Hybrid Range handling (1.2.11)
+
+Even without the probe, mpv's startup opens three Range requests for the same file: a header
+read (`bytes=0-`), a tail read near EOF for Matroska Cues, and the body read. Sending all three
+through 302 gives the player three concurrent connections to 115; 115 allows about two per
+account and file, so the extra request returns 403 and the player retries.
+
+Since 1.2.11, the bridge handles 115 302 mode as a hybrid:
+
+- `bytes=0-`, bounded header reads starting at 0, suffix Ranges, and reads within the last
+  32 MiB of the file are relayed through the bridge proxy. These header/tail reads are short,
+  so the NAS uplink cost is small.
+- Mid-file body Ranges still return `302 Found` and the player downloads the video directly
+  from 115. The video body does not traverse the NAS uplink.
+- If the returned Cookie or UA does not match, the request falls through to proxy mode.
+
+Verified on the NAS with RodelPlayer 2.2612.28.0: `bridge-debug.log` showed
+`302 skipped … range="bytes=0-"` and `302 skipped … range="bytes=<tail>-"` followed by
+`transparent attempt=1 status=206`, while body Ranges logged `302 media=…`. Several
+consecutive episodes played without the repeated retry bursts seen before 1.2.11.
+Regression tests cover full-file, header, suffix tail, near-EOF tail, body, seek and malformed
+Range inputs.
 
 ## 4. Supporting changes from 1.2.3
 

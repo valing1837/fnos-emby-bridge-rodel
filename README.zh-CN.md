@@ -77,6 +77,7 @@
 | 1.2.8 | FPK 安装向导新增「配置存放位置」(`wizard_config_dir`，留空用飞牛默认 `TRIM_PKGETC`)；安装向导的连接/账号写入 `bridge.env`；FPK 环境变量白名单支持 `CLOUD_302` / `BRIDGE_DEBUG_LOG`；文档改为 FPK 优先 |
 | 1.2.9 | FPK 安装向导改为 5 步引导，每步都有说明（配置存放位置、飞牛影视连接、桥接后台账号、115 客户端直连 302 模式、确认安装）；新增 `wizard_cloud_302` 选项（默认启用）及配置向导的 302 切换 |
 | 1.2.10 | 修复小幻影视升级后单集 403：详情页预取只在记住的 UA 与当前请求 UA 一致时使用；返回 115 的 302 前检查 Cookie/UA，并用播放器 UA 探测直链，不可用时自动回退代理 |
+| 1.2.11 | 修复 115 客户端直连（302）的并发 403 重试：`bytes=0-` 和文件尾部小范围读取走桥接代理，正文 Range 继续 302 直连 115；移除额外的 1 字节探测请求 |
 
 完整记录见 [CHANGELOG.md](CHANGELOG.md)。
 
@@ -101,8 +102,10 @@
 302 模式下桥接只处理元数据和重定向，视频字节由播放器从 115 直接下载。115 直链严格绑定
 请求时的 User-Agent：桥接因此用播放器的 `User-Agent`（例如小幻影视发送
 `RodelPlayer/2.2612.28.0 (...)`）去调飞牛 `stream`，而不是使用固定的 UA。1.2.10 起，
-旧客户端版本记住的 UA 不会再用于预取；只有飞牛返回的 Cookie/UA 匹配且用播放器 UA
-探测直链成功时才回 302，否则自动回退代理模式。
+旧客户端版本记住的 UA 不会再用于预取；飞牛返回的 Cookie/UA 必须与播放器一致。1.2.11
+起，起播头部 `bytes=0-` 和文件尾部的小范围读取走桥接代理，正文 Range 继续 302 直连
+115；这样既避开 115 的同一文件并发连接限制，又不让视频正文经过 NAS 上行。不再额外
+发起探测请求。
 
 ## 安装
 
@@ -132,7 +135,7 @@
 ```bash
 sudo mkdir -p /opt/fnos-emby-bridge
 sudo curl -L -o /opt/fnos-emby-bridge/bridge \
-  https://github.com/valing1837/fnos-emby-bridge-rodel/releases/download/v1.2.10/fnos-emby-bridge-1.2.10-linux-amd64
+  https://github.com/valing1837/fnos-emby-bridge-rodel/releases/download/v1.2.11/fnos-emby-bridge-1.2.11-linux-amd64
 sudo chmod 755 /opt/fnos-emby-bridge/bridge
 
 sudo docker run -d --name fnos-emby-bridge --restart unless-stopped \

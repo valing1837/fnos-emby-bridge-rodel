@@ -31,5 +31,5 @@ The latest release and `main` receive fixes. Older versions are provided as-is.
 
 | Version | Supported |
 |---|---|
-| 1.2.10 | Yes |
-| < 1.2.10 | No |
+| 1.2.11 | Yes |
+| < 1.2.11 | No |
