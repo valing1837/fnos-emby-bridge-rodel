@@ -4472,7 +4472,7 @@ func (h *Handler) handleStream(w http.ResponseWriter, r *http.Request) {
 		uaResp, uaErr := h.cachedStreamWithUA(r.Context(), client, mediaGuid, clientUA)
 		if uaErr == nil {
 			uaDirect := client.ExtractDirectLink(uaResp)
-			if h.canReturnCloud302(r.Context(), uaDirect, clientUA) {
+			if h.canReturnCloud302(uaDirect, clientUA) && shouldUseCloud302Range(r.Header.Get("Range"), uaResp.FileStream.Size) {
 				streamDebugf("302 media=%s ua=%q host=%s", mediaGuid, clientUA, urlHostOnly(uaDirect.URL))
 				w.Header().Set("Location", uaDirect.URL)
 				w.Header().Set("Cache-Control", "no-store")
@@ -4480,8 +4480,8 @@ func (h *Handler) handleStream(w http.ResponseWriter, r *http.Request) {
 				w.WriteHeader(http.StatusFound)
 				return
 			}
-			streamDebugf("302 skipped media=%s cookies=%d returnedUA=%q clientUA=%q", mediaGuid,
-				len(uaDirect.Cookies), firstUserAgent(uaDirect.UserAgent), clientUA)
+			streamDebugf("302 skipped media=%s range=%q size=%d cookies=%d returnedUA=%q clientUA=%q", mediaGuid,
+				r.Header.Get("Range"), uaResp.FileStream.Size, len(uaDirect.Cookies), firstUserAgent(uaDirect.UserAgent), clientUA)
 		} else {
 			streamDebugf("302 fetch err media=%s ua=%q err=%v", mediaGuid, clientUA, uaErr)
 		}
@@ -4535,47 +4535,58 @@ func selectPrefetchUA(remembered, current string) (string, bool) {
 }
 
 // canReturnCloud302 判断 115 直链能否安全地只靠 Location 交给播放器。
-// 除了 Cookie/返回 UA 必须匹配，还要实际探测一次“播放器 UA + 无 Cookie”能否取到
-// 字节，避免飞牛缓存了旧 UA 绑定直链时把播放器送进必然 403 的地址。
-func (h *Handler) canReturnCloud302(ctx context.Context, direct *fn.DirectLinkInfo, clientUA string) bool {
+// Cookie 和 fnOS 返回的 UA 必须与播放器一致；不再额外发起探测请求：
+// 302 模式下播放器本来就会并发打开多条 115 连接，多一次探测会占用 115 的
+// 并发配额，反而制造 403 重试。
+func (h *Handler) canReturnCloud302(direct *fn.DirectLinkInfo, clientUA string) bool {
 	if direct == nil || direct.CloudType != 3 || direct.URL == "" {
 		return false
 	}
 	if len(direct.Cookies) > 0 {
 		return false
 	}
-	if len(direct.UserAgent) == 0 || strings.TrimSpace(direct.UserAgent[0]) != strings.TrimSpace(clientUA) {
-		return false
-	}
-	return h.probeCloud302(ctx, direct.URL, clientUA)
+	return len(direct.UserAgent) > 0 && strings.TrimSpace(direct.UserAgent[0]) == strings.TrimSpace(clientUA)
 }
 
-// probeCloud302 用播放器相同的 UA、不带 Cookie，向 115 请求 1 个字节。
-// 结果缓存 2 分钟：同一 URL/UA 的后续 Range 请求不再重复探测。
-func (h *Handler) probeCloud302(ctx context.Context, targetURL, clientUA string) bool {
-	key := "probe302:" + fn.SHA256Hex(targetURL+"\n"+clientUA)
-	v, err := h.cache.Do(key, 2*time.Minute, func() (any, error) {
-		probeCtx, cancel := context.WithTimeout(ctx, 8*time.Second)
-		defer cancel()
-		req, err := http.NewRequestWithContext(probeCtx, http.MethodGet, targetURL, nil)
-		if err != nil {
-			return false, nil
-		}
-		req.Header.Set("User-Agent", clientUA)
-		req.Header.Set("Range", "bytes=0-0")
-		resp, err := h.cloudClient().Do(req)
-		if err != nil {
-			return false, nil
-		}
-		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 64))
-		resp.Body.Close()
-		return resp.StatusCode == http.StatusPartialContent || resp.StatusCode == http.StatusOK, nil
-	})
+// shouldUseCloud302Range 让视频正文直连 115，只把起播时的头部/尾部小范围读取
+// 留给桥接代理。mpv 起播会并发发 bytes=0-、尾部 seek、正文三条 Range；如果三条
+// 都 302，115 的“同一账号+文件约 2 条并发连接”配额会立刻超限，表现为重试几次
+// 才成功。头部/尾部通常很快关闭，代理它们不会产生明显的 NAS 上行流量；正文仍
+// 由播放器直接从 115 下载，保住 302 模式远程不占 NAS 上行的意义。
+func shouldUseCloud302Range(rangeHdr string, size int64) bool {
+	rangeHdr = strings.TrimSpace(strings.ToLower(rangeHdr))
+	if rangeHdr == "" {
+		return true // 客户端直接要完整文件，没有并发 Range 问题
+	}
+	if !strings.HasPrefix(rangeHdr, "bytes=") {
+		return false
+	}
+	spec := strings.TrimPrefix(rangeHdr, "bytes=")
+	if i := strings.Index(spec, ","); i >= 0 {
+		spec = spec[:i]
+	}
+	parts := strings.SplitN(spec, "-", 2)
+	if len(parts) != 2 {
+		return false
+	}
+	startStr := strings.TrimSpace(parts[0])
+	if startStr == "" {
+		return false // 后缀 Range（bytes=-N）是读尾部，交给代理
+	}
+	start, err := strconv.ParseInt(startStr, 10, 64)
 	if err != nil {
 		return false
 	}
-	ok, _ := v.(bool)
-	return ok
+	if start == 0 {
+		return false // bytes=0- 是起播头部读取
+	}
+	if size > 0 {
+		const tailWindow = int64(32 << 20)
+		if start > size/2 && start >= size-tailWindow {
+			return false // 文件尾部 Cues/索引，交给代理
+		}
+	}
+	return true
 }
 
 func firstUserAgent(ua []string) string {

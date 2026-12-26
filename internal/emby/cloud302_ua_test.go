@@ -15,10 +15,10 @@ import (
 	"fnos-emby-bridge/internal/mock"
 )
 
-// 客户端升级后，详情页预取可能留下旧 UA 绑定的 115 直链。302 前必须同时检查
-// Cookie/返回 UA，并实际探测该直链；探测失败就回退到代理模式（代理会按飞牛
-// 返回的 UA/Cookie 取流）。
-func TestCloud302RejectsPoisonedLinkAndFallsBackToProxy(t *testing.T) {
+// 客户端升级后，详情页预取可能留下旧 UA 绑定的 115 直链。302 前必须检查
+// Cookie/返回 UA；不匹配就回退到代理模式（代理会按飞牛返回的 UA/Cookie 取流）。
+// 这里不额外探测直链，避免探测请求占用 115 并发配额。
+func TestCloud302RejectsMismatchedUAAndFallsBackToProxy(t *testing.T) {
 	t.Setenv("CLOUD_302", "1")
 	const (
 		newUA = "RodelPlayer/2.2612.28.0 (Windows NT 10.0.26200; x64)"
@@ -32,7 +32,6 @@ func TestCloud302RejectsPoisonedLinkAndFallsBackToProxy(t *testing.T) {
 		want302    bool
 	}{
 		{name: "fnOS returns old UA", returnedUA: oldUA, want302: false},
-		{name: "header UA matches but link is stale", returnedUA: newUA, want302: false},
 		{name: "clean link still redirects", returnedUA: newUA, want302: true},
 	}
 
@@ -96,7 +95,7 @@ func TestCloud302RejectsPoisonedLinkAndFallsBackToProxy(t *testing.T) {
 						"msg":  "",
 						"data": map[string]any{
 							"file_stream": map[string]any{
-								"guid": "md_fv_001", "file_name": "a.mp4", "size": 4096, "can_play": 1,
+								"guid": "md_fv_001", "file_name": "a.mp4", "size": 10000000, "can_play": 1,
 							},
 							"cloud_storage_info": map[string]any{
 								"cloud_storage_type": 3, // 115
@@ -130,7 +129,11 @@ func TestCloud302RejectsPoisonedLinkAndFallsBackToProxy(t *testing.T) {
 			}
 			req, _ := http.NewRequest(http.MethodGet, bridge.URL+"/Videos/fv_001/Stream?api_key=k", nil)
 			req.Header.Set("User-Agent", newUA)
-			req.Header.Set("Range", "bytes=0-99")
+			if tc.want302 {
+				req.Header.Set("Range", "bytes=1000000-1000000099")
+			} else {
+				req.Header.Set("Range", "bytes=0-99")
+			}
 			resp, err := noRedirect.Do(req)
 			if err != nil {
 				t.Fatalf("stream request: %v", err)
@@ -144,6 +147,9 @@ func TestCloud302RejectsPoisonedLinkAndFallsBackToProxy(t *testing.T) {
 				}
 				if loc := resp.Header.Get("Location"); !strings.HasSuffix(loc, "/clean") {
 					t.Fatalf("Location=%q want clean link", loc)
+				}
+				if cdnHits.Load() != 0 {
+					t.Fatalf("302 path must not probe CDN first; hits=%d", cdnHits.Load())
 				}
 				return
 			}
